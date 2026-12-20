@@ -115,6 +115,36 @@ async function setChoice(dropdown, value) {
     try { dropdown.value = value } catch { /* 넣지 못하면 비워 둔다. 사람이 고르면 된다 */ }
 }
 
+/**
+ * 이름을 쳐서 찾는 고르기 칸: 값이나 치는 글자가 있는 동안에는 칸의 안내 문구(placeholder)를 뗀다.
+ * 컴포넌트가 안쪽 입력 칸이 준비되기 전에 보여 주려고 문구를 CSS 로 한 번 더 그리는데, 그 그림이 꺼지지 않아
+ * 값 밑에 문구가 겹쳐 보이는 브라우저가 있다.
+ */
+/**
+ * 이름을 쳐서 찾는 고르기 칸: 친 글자로 목록을 좁힌다(컴포넌트는 좁혀 주지 않는다).
+ * 맞지 않는 항목은 감추고 고를 수 없게 해서, 화살표와 Enter 가 맞는 항목으로만 간다. typed 가 false 면 전부 다시 보인다.
+ * 띄어쓰기는 무시한다("수원시" 와 "수원 시" 는 같다).
+ */
+function filterOptions(dropdown, typed) {
+    const flat = s => String(s ?? "").replace(/\s/g, "")
+    const key = typed ? flat(dropdown.control?.value) : ""
+    for (const o of dropdown.querySelectorAll("fluent-option")) {
+        const hit = !key || flat(o.textContent).includes(key)
+        o.style.display = hit ? "" : "none"
+        o.disabled = !hit
+    }
+}
+
+const HINTS = new Map()
+function syncHint(dropdown) {
+    if (!HINTS.has(dropdown)) HINTS.set(dropdown, dropdown.getAttribute("placeholder"))
+    // 눈에 보이는 글자로 판단한다. 글자를 다 지워도 컴포넌트는 이전 값을 쥐고 있을 수 있다
+    const input = dropdown.control instanceof HTMLInputElement ? dropdown.control : null
+    const filled = Boolean(input ? input.value : dropdown.value)
+    if (filled) dropdown.removeAttribute("placeholder")
+    else if (HINTS.get(dropdown)) dropdown.setAttribute("placeholder", HINTS.get(dropdown))
+}
+
 /** 묶음 머리에서 기준일·건수·판을 적는다 */
 async function fillMeta() {
     const m = await law.meta()
@@ -171,6 +201,7 @@ function sunlight(s) {
 
 /** 고른 값으로 조회해 결과를 그린다 */
 async function show() {
+    syncHint($("sigungu"))
     const sigungu = $("sigungu").value in SIGUNGU ? $("sigungu").value : null, zone = $("zone").value
     const out = $("result")
     if (!sigungu || !zone) { out.replaceChildren(el("div", { class: "msg" }, "지자체와 용도지역을 고르면 결과가 여기에 나옵니다.")); return }
@@ -201,6 +232,9 @@ async function show() {
 
 try {
     await Promise.all([fillForm(), fillMeta()])
+    // 지자체 칸: 치는 동안 목록을 좁히고, 고르고 나면 전부 다시 보이게 한다. show 보다 먼저 건다
+    $("sigungu").addEventListener("input", e => { if (e.target instanceof HTMLInputElement) filterOptions($("sigungu"), true) })
+    $("sigungu").addEventListener("change", () => filterOptions($("sigungu"), false))
     for (const id of ["sigungu", "zone", "area", "north"]) for (const ev of ["change", "input"]) $(id).addEventListener(ev, show)
     // 주소의 값으로 미리 채운다(?sigungu=11680&zone=UQA122&area=500&north=UQA122). 고르기 칸은 항목이 등록된 뒤에 넣는다
     const q = new URLSearchParams(location.search)
