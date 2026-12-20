@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>건축 법규 데이터</title>
+<meta name="description" content="한국 건축 법규 데이터를 정적 파일로 내놓는 곳. 시군구와 용도지역으로 건폐율·용적률 상한, 일조 높이 제한과 근거 조문을 찾는다. 서버 없이 사람과 에이전트가 같은 파일을 쓴다.">
+<link rel="stylesheet" href="assets/site.css">
+<script type="module" src="assets/fluent.js"></script>
+</head>
+<body>
+<div class="top"><div class="in">
+    <b>건축 법규 데이터</b>
+    <nav aria-label="이 사이트">
+        <a href="./" aria-current="page">규모검토</a>
+        <a href="law/">법령·조례</a>
+        <a href="#contents">들어 있는 것</a>
+        <a href="#use">쓰는 법</a>
+        <a href="wmcp/">에이전트용</a>
+    </nav>
+</div></div>
+
+<main class="in">
+<div class="hero">
+    <h1>이 땅에 얼마나 지을 수 있는지, 값과 근거 조문으로</h1>
+    <p>지방자치단체의 조례에서 뽑은 건폐율·용적률 상한과 일조 높이 제한을 근거 조문과 함께 보여 줍니다. 띄워 둔 서버 없이 파일만으로 답하고, 사람과 에이전트가 같은 파일을 씁니다. 법적 효력이 없는 참고 자료입니다.</p>
+</div>
+
+<section id="scale" aria-labelledby="h-scale">
+    <h2 id="h-scale">규모검토</h2>
+    <p>지자체와 용도지역을 고르면 그 조례가 정한 상한이 나옵니다. 대지면적을 넣으면 최대 건축면적과 연면적도 냅니다.</p>
+    <div class="card">
+        <form id="form" class="grid" autocomplete="off">
+            <div class="field"><fluent-field label-position="above"><label slot="label">지자체</label><fluent-dropdown slot="input" id="sigungu" type="combobox" placeholder="이름을 치거나 고르세요"><fluent-listbox></fluent-listbox></fluent-dropdown></fluent-field><small>시·군·구. 이름의 일부를 쳐서 찾을 수 있습니다</small></div>
+            <div class="field"><fluent-field label-position="above"><label slot="label">용도지역</label><fluent-dropdown slot="input" id="zone" placeholder="용도지역을 고르세요"><fluent-listbox></fluent-listbox></fluent-dropdown></fluent-field><small>토지이용계획의 용도지역</small></div>
+            <div class="field"><fluent-field label-position="above"><label slot="label">대지면적 (㎡)</label><fluent-text-input slot="input" id="area" type="number" placeholder="예: 500"></fluent-text-input></fluent-field><small>토지대장의 면적. 비워 두어도 됩니다</small></div>
+            <div class="field"><fluent-field label-position="above"><label slot="label">정북 쪽 인접 대지의 용도지역</label><fluent-dropdown slot="input" id="north" placeholder="모름"><fluent-listbox></fluent-listbox></fluent-dropdown></fluent-field><small>일조 높이 제한의 적용 여부에 씁니다</small></div>
+        </form>
+        <div id="result" class="result" aria-live="polite"><div class="msg">지자체와 용도지역을 고르면 결과가 여기에 나옵니다.</div></div>
+    </div>
+</section>
+
+<section id="contents" aria-labelledby="h-contents">
+    <h2 id="h-contents">들어 있는 것</h2>
+    <p>규모검토에 필요한 값과, <a href="law/">법령·조례의 본문</a>이 있습니다. 본문에서 낱말을 찾는 검색은 준비 중입니다.</p>
+    <div class="card">
+        <dl class="kv" id="meta">
+            <dt>범위</dt><dd>시군구 × 용도지역의 건폐율·용적률 상한과 근거, 건축 조례의 일조 높이 제한. 건축 관련 법령과 건축·주차장·도시계획 조례의 조문, 별표, 부칙</dd>
+            <dt>출처</dt><dd>법제처 국가법령정보센터의 법령과 자치법규</dd>
+            <dt>기준일</dt><dd id="m-asof">불러오는 중…</dd>
+            <dt>건수</dt><dd id="m-counts">불러오는 중…</dd>
+            <dt>판</dt><dd id="m-version">불러오는 중…</dd>
+        </dl>
+    </div>
+</section>
+
+<section id="use" aria-labelledby="h-use">
+    <h2 id="h-use">쓰는 법</h2>
+    <p>같은 데이터를 세 가지 길로 씁니다. 어느 길로 받아도 답이 같습니다.</p>
+    <div class="grid">
+        <div class="card"><h3>이 화면에서</h3><p>위의 규모검토에서 고르면 됩니다. 값마다 조례의 조문과 그 줄이 붙어 있습니다.</p></div>
+        <div class="card"><h3>파일을 직접</h3><p>묶음 머리 <a href="data/v0/meta.json"><code>data/v0/meta.json</code></a> 에 주소 규칙과 파일 목록이 있습니다. 시군구 코드에서 조례를 찾아 파일 하나를 받으면 됩니다.</p></div>
+        <div class="card"><h3>에이전트로</h3><p><a href="wmcp/">에이전트용 페이지</a>에 도구 목록(<a href="wmcp/tools.json"><code>tools.json</code></a>)과 부르는 법이 있습니다. 조회 모듈은 <a href="assets/archlaw.js"><code>assets/archlaw.js</code></a> 입니다.</p></div>
+    </div>
+</section>
+</main>
+
+<footer><div class="in">
+    <p><strong>법적 효력이 없는 참고 자료입니다.</strong> 효력은 관보·공보에 실린 법령과 조례에 있습니다. 값은 조례의 글에서 뽑은 것이고, 지구단위계획·용도지구·특례 조문처럼 반영하지 않은 것이 있습니다. 결정하기 전에 근거 조문과 토지이용계획을 확인하세요.</p>
+    <p>법령과 조례의 글은 법제처 국가법령정보센터에서 받은 것입니다. 이 사이트가 더한 것(뽑은 값, 조문의 연결, 파일 구성)은 CC BY 4.0, 코드는 MIT 입니다.</p>
+    <p>이 페이지와 문서는 AI(Claude)가 만들었습니다.</p>
+</div></footer>
+
+<script type="module">
+import { createClient } from "./assets/archlaw.js"
+
+const law = createClient()
+const $ = id => document.getElementById(id)
+const el = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag)
+    for (const [k, v] of Object.entries(attrs)) if (v != null) k === "class" ? (e.className = v) : e.setAttribute(k, v)
+    for (const kid of kids.flat()) if (kid != null && kid !== false) e.append(kid)
+    return e
+}
+const STATUS = { ok: "값 확인", partial: "조건·추정 있음", no_value: "값 없음", not_applicable: "대상 아님" }
+const COLOR = { ok: "success", partial: "warning", no_value: "warning", not_applicable: "informative" }
+const badge = status => el("fluent-badge", { appearance: "tint", color: COLOR[status] ?? "informative" }, STATUS[status] ?? status)
+const fmt = n => Number(n).toLocaleString("ko-KR", { maximumFractionDigits: 2 })
+const date = s => (s && s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6)}` : s)
+
+/** 고르는 칸을 채운다: 지자체는 시·도 순서와 이름순으로, 용도지역은 세분 21종을 앞에 */
+let SIGUNGU = {}
+async function fillForm() {
+    await Promise.all(["fluent-dropdown", "fluent-option", "fluent-listbox", "fluent-text-input"].map(n => customElements.whenDefined(n)))
+    const paths = (await law.meta()).sets.scale.paths
+    const [sg, zones] = await Promise.all([law.load(paths.sigungu), law.load(paths.zones)])
+    SIGUNGU = sg.codes
+    const option = (value, text) => { const o = el("fluent-option", {}, text); o.value = value; return o }
+    const rows = Object.entries(sg.codes).sort((x, y) => x[0].slice(0, 2).localeCompare(y[0].slice(0, 2)) || x[1].org.localeCompare(y[1].org, "ko") || x[0].localeCompare(y[0]))
+    $("sigungu").querySelector("fluent-listbox").replaceChildren(...rows.map(([code, row]) => option(code, `${row.org} (${code})`)))
+    const zs = Object.values(zones.codes)
+    const zoneOptions = () => [
+        ...zs.filter(z => z.kind === "subdivided").map(z => option(z.code, `${z.name} (${z.code})`)),
+        ...zs.filter(z => z.kind === "unsubdivided" || z.kind === "partial").map(z => option(z.code, `${z.name} (${z.code}, 세분 없음)`)),
+    ]
+    $("zone").querySelector("fluent-listbox").replaceChildren(...zoneOptions())
+    $("north").querySelector("fluent-listbox").replaceChildren(option("-", "모름"), ...zoneOptions())
+}
+
+/** 고르기 칸에 값을 넣는다. 항목과 안쪽 컨트롤이 준비될 때까지(최대 8초) 기다리고, 없는 값이거나 준비가 안 되면 넣지 않는다 */
+async function setChoice(dropdown, value) {
+    const ready = () => dropdown.options?.length > 0 && dropdown.control
+    for (let i = 0; i < 160 && !ready(); i++) await new Promise(r => setTimeout(r, 50))
+    if (!ready() || ![...dropdown.options].some(o => o.value === value)) return
+    try { dropdown.value = value } catch { /* 넣지 못하면 비워 둔다. 사람이 고르면 된다 */ }
+}
+
+/** 묶음 머리에서 기준일·건수·판을 적는다 */
+async function fillMeta() {
+    const m = await law.meta()
+    const a = m.as_of, c = m.sets.scale.counts
+    $("m-asof").textContent = `법령 ${a.laws.to} · 도시계획 조례 ${a.plan_ordinances.to} · 건축 조례 ${a.building_ordinances.to}`
+    const t = m.sets.law?.counts, o = m.sets.ordin?.counts
+    $("m-counts").textContent = `시군구 코드 ${fmt(c.sigungu)}개 · 용도지역 코드 ${c.zone_codes}종 · 도시계획 조례 ${c.ratio_ordinances}건 · 건축 조례 ${c.sunlight_ordinances}건`
+        + (t && o ? ` · 법령 ${fmt(t.laws)}종(조문 ${fmt(t.articles)}개, 별표 ${fmt(t.byul)}개) · 조례 본문 ${fmt(o.ordinances)}건` : "")
+    $("m-version").textContent = `${m.version} (파일 ${fmt(m.manifest.length + 1)}개)`
+}
+
+/** 조문 키 → 본문 화면으로 가는 링크. 조례는 조문 번호가, 법령은 조 번호 6자리가 자리 이름이다 */
+function keyLink(key) {
+    const [kind, id] = String(key.doc ?? "").split(":")
+    const m = /^제(\d+)조(?:의(\d+))?$/.exec(key.article ?? "")
+    if (!id || !m) return key.label
+    const hash = kind === "ordin" ? encodeURIComponent(key.article) : "j" + m[1].padStart(4, "0") + (m[2] ?? "0").padStart(2, "0")
+    return el("a", { href: `law/?${kind === "ordin" ? "ordin" : "law"}=${id}#${hash}`, title: "조문 본문 보기" }, key.label)
+}
+
+/** 값 하나(건폐율 또는 용적률)의 칸 */
+function stat(name, lim, areaLabel, areaValue) {
+    const range = lim.statute ? `시행령 범위 ${lim.statute.min ?? ""}${lim.statute.min != null ? "–" : ""}${lim.statute.max}% 이하` : null
+    return el("div", { class: "stat" },
+        el("div", { class: "k" }, name),
+        el("div", { class: "v" }, fmt(lim.value), el("small", {}, " " + lim.unit)),
+        areaValue != null ? el("div", {}, `${areaLabel} ${fmt(areaValue)} ㎡`) : null,
+        el("div", { class: "src" }, keyLink(lim.ordinance_key), lim.ordinance_key.ef_dt ? ` (시행 ${date(lim.ordinance_key.ef_dt)})` : ""),
+        el("div", { class: "line" }, lim.line),
+        range ? el("div", { class: "line" }, range) : null,
+        lim.conditions?.length ? el("div", { class: "line" }, "조건: " + lim.conditions.join(" / ")) : null)
+}
+
+/** 일조 높이 제한의 칸 */
+function sunlight(s) {
+    if (!s) return null
+    const box = el("div", { class: "msg" }, el("h3", {}, "일조 높이 제한 ", badge(s.status)))
+    if (s.status === "not_applicable") { box.append(el("div", {}, "전용·일반주거지역이 아니거나, 정북 쪽 인접 대지가 전용·일반주거지역이 아니어서 적용하지 않습니다.")); return box }
+    if (s.region) box.append(el("div", {}, `${s.region.ordinance.name} (시행 ${date(s.region.ordinance.ef_dt)})`))
+    if (s.envelope?.length) {
+        const t = el("table", { class: "stack" }, el("thead", {}, el("tr", {}, el("th", {}, "정북 경계선에서의 거리"), el("th", {}, "지을 수 있는 최고 높이"))))
+        const tb = el("tbody")
+        for (const e of s.envelope) {
+            const d = e.d_to == null ? `${fmt(e.d_from)} m 이상` : `${fmt(e.d_from)} – ${fmt(e.d_to)} m`
+            const h = e.h_factor != null ? `거리의 ${fmt(e.h_factor)}배까지` : e.h_max === 0 ? "지을 수 없음" : `${fmt(e.h_max)} m`
+            tb.append(el("tr", {}, el("td", { class: "num", "data-l": "거리" }, d), el("td", { "data-l": "최고 높이" }, h)))
+        }
+        t.append(tb)
+        box.append(el("div", { class: "scroll" }, t))
+    }
+    if (s.conditions?.length) box.append(el("ul", {}, s.conditions.map(c => el("li", {}, c))))
+    return box
+}
+
+/** 고른 값으로 조회해 결과를 그린다 */
+async function show() {
+    const sigungu = $("sigungu").value in SIGUNGU ? $("sigungu").value : null, zone = $("zone").value
+    const out = $("result")
+    if (!sigungu || !zone) { out.replaceChildren(el("div", { class: "msg" }, "지자체와 용도지역을 고르면 결과가 여기에 나옵니다.")); return }
+    const areaText = String($("area").value ?? "").trim()
+    const siteArea = areaText === "" || !Number.isFinite(Number(areaText)) ? null : Number(areaText)
+    const north = $("north").value && $("north").value !== "-" ? $("north").value : null
+    const r = await law.getScaleLimits({ sigungu, zone, northZone: north, siteArea })
+    const kids = [el("div", { class: "head" }, el("b", {}, `${r.region?.org ?? "조례를 찾지 못함"} · ${r.zone.name ?? r.zone.code}`), badge(r.status))]
+    if (r.region) kids.push(el("div", {}, `${r.region.ordinance.name} (시행 ${date(r.region.ordinance.ef_dt)})` + (r.via !== "listed" ? " · 상위 지자체의 조례로 찾았습니다" : "")))
+    const L = r.limits
+    if (L["건폐율"] || L["용적률"]) {
+        kids.push(el("div", { class: "stats" },
+            L["건폐율"] ? stat("건폐율", L["건폐율"], "최대 건축면적", r.area?.building_area_max) : null,
+            L["용적률"] ? stat("용적률", L["용적률"], "최대 연면적", r.area?.floor_area_max) : null))
+        if (r.zone.kind !== "subdivided" && r.zone.apply) kids.push(el("div", { class: "msg warn" }, `세분되지 않은 용도지역이라 ${r.zone.apply}의 규정을 적용한 값입니다.`))
+    }
+    if (r.candidates) {
+        const tb = el("tbody")
+        for (const [code, c] of Object.entries(r.candidates)) tb.append(el("tr", {}, el("td", { "data-l": "용도지역" }, `${c.name} (${code})`), el("td", { class: "num", "data-l": "건폐율" }, c["건폐율"] != null ? c["건폐율"] + "%" : "—"), el("td", { class: "num", "data-l": "용적률" }, c["용적률"] != null ? c["용적률"] + "%" : "—")))
+        kids.push(el("div", { class: "msg warn" }, "이 코드는 세분이 정해지지 않아 값을 하나로 낼 수 없습니다. 아래 가운데 어느 용도지역인지 토지이용계획으로 확인하세요.",
+            el("div", { class: "scroll" }, el("table", { class: "stack" }, el("thead", {}, el("tr", {}, el("th", {}, "용도지역"), el("th", {}, "건폐율"), el("th", {}, "용적률"))), tb))))
+    }
+    if (r.statute_only) kids.push(el("div", { class: "msg warn" }, "이 조례에는 이 용도지역의 값이 없습니다. 시행령이 정한 범위만 있습니다: " + Object.entries(r.statute_only).map(([k, v]) => `${k} ${v.max}% 이하`).join(", ")))
+    if (r.notes?.length) kids.push(el("div", { class: "msg" }, el("ul", {}, r.notes.map(n => el("li", {}, n)))))
+    kids.push(sunlight(r.sunlight))
+    out.replaceChildren(...kids.filter(Boolean))
+}
+
+try {
+    await Promise.all([fillForm(), fillMeta()])
+    for (const id of ["sigungu", "zone", "area", "north"]) for (const ev of ["change", "input"]) $(id).addEventListener(ev, show)
+    // 주소의 값으로 미리 채운다(?sigungu=11680&zone=UQA122&area=500&north=UQA122). 고르기 칸은 항목이 등록된 뒤에 넣는다
+    const q = new URLSearchParams(location.search)
+    for (const id of ["sigungu", "zone", "north"]) if (q.get(id)) await setChoice($(id), q.get(id))
+    if (q.get("area")) $("area").value = q.get("area")
+    await show()
+} catch (e) {
+    $("result").replaceChildren(el("div", { class: "msg warn" }, "데이터를 불러오지 못했습니다: " + e.message))
+}
+</script>
+</body>
+</html>

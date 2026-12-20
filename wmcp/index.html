@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>에이전트용 안내 · 건축 법규 데이터</title>
+<meta name="description" content="에이전트가 한국 건축 법규 데이터를 쓰는 법. 도구 목록(tools.json), 주소만으로 파일을 받는 순서, 이 페이지에서 부르는 함수(window.archlaw).">
+<link rel="stylesheet" href="../assets/site.css">
+<script type="module" src="../assets/fluent.js"></script>
+<link rel="alternate" type="application/json" href="tools.json" title="도구 목록">
+</head>
+<body>
+<div class="top"><div class="in">
+    <b>건축 법규 데이터</b>
+    <nav aria-label="이 사이트">
+        <a href="../">규모검토</a>
+        <a href="../law/">법령·조례</a>
+        <a href="../#contents">들어 있는 것</a>
+        <a href="../#use">쓰는 법</a>
+        <a href="./" aria-current="page">에이전트용</a>
+    </nav>
+</div></div>
+
+<main class="in">
+<div class="hero">
+    <h1>에이전트가 이 데이터를 쓰는 법</h1>
+    <p>이 사이트에는 띄워 둔 서버가 없습니다. 도구를 대신 실행해 줄 곳이 없으니, 에이전트가 파일을 직접 받거나 이 페이지의 함수를 부릅니다. 도구 목록은 <a href="tools.json"><code>tools.json</code></a> 에 있고, 아래 세 길의 답은 같습니다.</p>
+</div>
+
+<section aria-labelledby="h-ways">
+    <h2 id="h-ways">세 가지 길</h2>
+    <p>브라우저를 쓰지 않는 에이전트는 첫째 길, 브라우저에서 스크립트를 돌릴 수 있으면 둘째 길, 코드를 실행할 수 있으면 셋째 길이 편합니다.</p>
+    <div class="grid">
+        <div class="card"><h3>1. 주소로 파일 받기</h3><p><code>tools.json</code> 의 도구마다 <code>static.steps</code> 에 받는 순서가 있습니다. 묶음 머리는 <a href="../data/v0/meta.json"><code>data/v0/meta.json</code></a> 입니다(주소 규칙, 파일 목록과 sha256).</p></div>
+        <div class="card"><h3>2. 이 페이지에서 함수 부르기</h3><p>이 페이지를 열면 <code>window.archlaw</code> 가 준비됩니다. 준비가 끝나면 <code>window.archlawReady</code> 가 끝난 Promise 가 됩니다. 결과는 JSON 으로 옮길 수 있는 객체입니다.</p></div>
+        <div class="card"><h3>3. 모듈로 불러 쓰기</h3><p><a href="../assets/archlaw.js"><code>assets/archlaw.js</code></a> 는 브라우저와 Node 에서 같이 도는 모듈입니다. 의존성과 빌드가 없습니다.</p></div>
+    </div>
+    <pre><code>// 2. 이 페이지에서
+await window.archlawReady
+const r = await window.archlaw.getScaleLimits({ sigungu: "11680", zone: "UQA122", siteArea: 500 })
+// r.limits["건폐율"].value → 60, r.limits["용적률"].value → 200, r.area.floor_area_max → 1000
+
+// 3. 모듈로
+import { createClient } from "../assets/archlaw.js"
+const law = createClient()
+const r2 = await law.getScaleLimits({ sigungu: "11680", zone: "제2종일반주거지역" })</code></pre>
+</section>
+
+<section aria-labelledby="h-tools">
+    <h2 id="h-tools">도구</h2>
+    <p>이름과 받는 값은 같은 데이터의 MCP 서버와 맞췄습니다. 규모검토와 법령·조례 읽기는 지금 쓸 수 있고, 본문 검색과 용도지역 건축제한은 아직 함수가 없습니다(건축제한은 파일이 이미 있습니다).</p>
+    <div class="card scroll">
+        <table class="stack" id="tools">
+            <thead><tr><th>도구</th><th>상태</th><th>하는 일</th></tr></thead>
+            <tbody><tr><td colspan="3">불러오는 중…</td></tr></tbody>
+        </table>
+    </div>
+</section>
+
+<section aria-labelledby="h-try">
+    <h2 id="h-try">불러 보기</h2>
+    <p>받는 값을 JSON 으로 적고 실행하면 결과가 그대로 나옵니다.</p>
+    <div class="card">
+        <div class="field"><fluent-field label-position="above"><label slot="label">getScaleLimits 에 넘길 값 (JSON)</label>
+            <fluent-textarea slot="input" id="args" resize="vertical" spellcheck="false">{ "sigungu": "11680", "zone": "UQA122", "northZone": "UQA122", "siteArea": 500 }</fluent-textarea></fluent-field></div>
+        <p style="margin:10px 0 0"><fluent-button appearance="primary" id="run">실행</fluent-button> <span id="run-msg" style="color:var(--ink-3)"></span></p>
+        <pre><code id="out">결과가 여기에 나옵니다.</code></pre>
+    </div>
+</section>
+
+<section aria-labelledby="h-read">
+    <h2 id="h-read">결과를 읽는 법</h2>
+    <p>값을 그대로 옮기기 전에 상태와 조건을 함께 읽습니다.</p>
+    <div class="card">
+        <dl class="kv">
+            <dt><code>status</code></dt><dd><code>ok</code> 값을 냈고 추정이나 조건이 없다 · <code>partial</code> 값은 냈으나 추정이나 조건 단서가 끼었다 · <code>no_value</code> 값을 내지 못했다(<code>notes</code>, <code>candidates</code>, <code>statute_only</code> 를 본다)</dd>
+            <dt><code>limits</code></dt><dd>건폐율·용적률마다 <code>value</code>, 조례 조문 키 <code>ordinance_key</code>, 근거의 한 줄 <code>line</code>, 시행령의 범위 <code>statute</code>, 조건 <code>conditions</code></dd>
+            <dt><code>sunlight</code></dt><dd>일조 높이 제한. <code>envelope</code> 는 정북 경계선에서의 거리 구간마다의 최고 높이. 정북 쪽 대지의 용도지역을 주지 않으면 조건으로 남는다</dd>
+            <dt>반영하지 않은 것</dt><dd>지구단위계획, 용도지구·용도구역, 특례·완화 조문, 다른 법령의 제한. 둘 이상의 용도지역에 걸친 대지의 셈은 아직 없다</dd>
+            <dt>효력</dt><dd>법적 효력이 없는 참고 자료다. 답할 때 근거 조문을 함께 적고 원문 확인을 권한다</dd>
+        </dl>
+    </div>
+</section>
+</main>
+
+<footer><div class="in">
+    <p>법령과 조례의 글은 법제처 국가법령정보센터에서 받은 것입니다. 이 사이트가 더한 것은 CC BY 4.0, 코드는 MIT 입니다.</p>
+    <p>이 페이지와 문서는 AI(Claude)가 만들었습니다.</p>
+</div></footer>
+
+<script type="module">
+import { createClient } from "../assets/archlaw.js"
+
+const law = createClient()
+window.archlaw = law
+const $ = id => document.getElementById(id)
+const el = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag)
+    for (const [k, v] of Object.entries(attrs)) if (v != null) k === "class" ? (e.className = v) : e.setAttribute(k, v)
+    for (const kid of kids.flat()) if (kid != null) e.append(kid)
+    return e
+}
+const LABEL = { available: "사용 가능", planned: "예정" }
+
+/** tools.json 을 읽어 도구 표를 그린다 */
+async function showTools() {
+    const t = await law.listTools()
+    const tb = el("tbody")
+    for (const tool of t.tools) {
+        tb.append(el("tr", {},
+            el("td", { "data-l": "도구" }, el("code", {}, tool.name)),
+            el("td", { "data-l": "상태" }, el("fluent-badge", { appearance: "tint", color: tool.status === "available" ? "brand" : "informative" }, LABEL[tool.status] ?? tool.status)),
+            el("td", { "data-l": "하는 일" }, tool.description, tool.scope ? el("div", { style: "color:var(--ink-3)" }, "범위: " + tool.scope) : null)))
+    }
+    $("tools").querySelector("tbody").replaceWith(tb)
+}
+
+/** 적어 둔 값으로 getScaleLimits 를 부른다 */
+async function run() {
+    const msg = $("run-msg"), out = $("out")
+    try {
+        const args = JSON.parse($("args").value)
+        const t0 = performance.now()
+        const r = await law.getScaleLimits(args)
+        msg.textContent = `${Math.round(performance.now() - t0)} ms · status ${r.status}`
+        out.textContent = JSON.stringify(r, null, 2)
+    } catch (e) {
+        msg.textContent = ""
+        out.textContent = "실행하지 못했습니다: " + e.message
+    }
+}
+
+window.archlawReady = (async () => { await law.meta(); return law })()
+$("run").addEventListener("click", run)
+showTools().catch(e => { $("tools").querySelector("tbody").replaceChildren(el("tr", {}, el("td", { colspan: "3" }, "도구 목록을 불러오지 못했습니다: " + e.message))) })
+</script>
+</body>
+</html>

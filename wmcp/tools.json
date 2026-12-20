@@ -1,0 +1,381 @@
+{
+  "format": "wmcp-tools",
+  "version": "v0",
+  "about": "한국 건축 법규 데이터를 정적 파일로 내놓는 곳이다. 띄워 둔 서버가 없다. 에이전트는 (1) 아래 static 의 주소로 파일을 직접 받거나 (2) 브라우저에서 /wmcp/ 페이지를 열어 window.archlaw 의 함수를 부르거나 (3) assets/archlaw.js 를 모듈로 불러 쓴다. 세 길의 답은 같다. 도구마다 name·description·inputSchema 는 MCP 의 도구 목록과 같은 꼴이다.",
+  "disclaimer": "법적 효력이 없는 참고 자료다. 효력은 관보·공보에 실린 법령과 조례에 있다. 값마다 근거 조문이 붙어 있으니 원문을 확인한다.",
+  "source": "법제처 국가법령정보센터(https://www.law.go.kr)의 법령과 자치법규",
+  "module": "../assets/archlaw.js",
+  "page_global": "window.archlaw",
+  "data": {
+    "base": "../data/v0/",
+    "meta": "meta.json",
+    "about": "묶음 머리 meta.json 에 출처·기준일·라이선스, 주소 규칙(sets.<묶음>.paths), 파일 목록(manifest: 크기와 sha256)이 있다. 든 묶음은 scale(규모검토에 필요한 값), law(법령·행정규칙의 조문·별표·부칙), ordin(건축·주차장·도시계획 조례의 글), zoning(도시계획 조례의 용도지역 건축제한)이다."
+  },
+  "tools": [
+    {
+      "name": "get_scale_limits",
+      "status": "available",
+      "scope": "용도지역 하나. 둘 이상의 용도지역에 걸친 대지의 셈은 아직 없다(규칙 값은 data/v0/scale/rules.json 의 span)",
+      "description": "규모검토: 한 대지에 지을 수 있는 법정 상한. 건폐율·용적률(도시계획 조례)과 일조 높이 제한(건축 조례)을 값과 근거 조문으로 준다. '강남구 제2종일반주거지역 500㎡ 의 최대 연면적', '정북 방향으로 얼마나 띄워야 하나' 같은 질문에 쓴다.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "sigungu",
+          "zone"
+        ],
+        "properties": {
+          "sigungu": {
+            "type": "string",
+            "description": "시군구 코드 5자리(예: 11680 = 서울 강남구). PNU 19자리나 법정동 코드 10자리를 줘도 앞 5자리를 쓴다"
+          },
+          "zone": {
+            "type": "string",
+            "description": "용도지역 코드(예: UQA122) 또는 세분 이름(예: 제2종일반주거지역). 코드표는 data/v0/scale/zones.json"
+          },
+          "northZone": {
+            "type": "string",
+            "description": "정북 방향 인접 대지의 용도지역 코드나 이름. 주지 않으면 일조 높이 제한의 조건으로 남는다"
+          },
+          "siteArea": {
+            "type": "number",
+            "description": "대지면적(㎡, 대장 면적). 주면 최대 건축면적과 최대 연면적(용적률 산정용)을 함께 낸다"
+          }
+        }
+      },
+      "output": "{ status: ok | partial | no_value, via, region{sigungu, org, ordinance}, zone{code, name, kind, apply}, limits{건폐율, 용적률: {value, unit, ordinance_key, line, conditions, statute, basis, checks}}, candidates?, statute_only?, notes, sunlight{status, applies, bands, envelope, checks, conditions}, area? }",
+      "call": {
+        "function": "getScaleLimits({ sigungu, zone, northZone, siteArea })",
+        "example": "await window.archlaw.getScaleLimits({ sigungu: \"11680\", zone: \"UQA122\", siteArea: 500 })"
+      },
+      "static": {
+        "about": "함수 없이 주소만으로 받는 법. 시군구 코드에서 출발하면 파일 둘(주거지역의 일조까지 보면 셋)이다",
+        "steps": [
+          "1. data/v0/scale/sigungu.json 을 받는다. codes 표에 시군구 코드가 있으면 그 줄을 쓴다. 없으면 lookup 의 순서(일반구 → 시, 광역 지자체의 구·군)로 찾는다. 줄에 도시계획 조례의 ID(ratio)와 건축 조례의 ID(sunlight)가 있다",
+          "2. data/v0/scale/ratio/<ratio 의 ID>.json 을 받는다. zones[<용도지역 코드>] 의 limits.건폐율·limits.용적률 에 값(value), 조례 조문 키(ordinance_key), 근거의 한 줄(line), 시행령의 범위(statute)가 있다. status 가 ok 가 아니면 notes·conditions·candidates 를 읽는다",
+          "3. 일조 높이 제한은 data/v0/scale/sunlight/<sunlight 의 ID>.json 의 bands·envelope 에 있고, 적용 여부는 data/v0/scale/rules.json 의 sunlight 규칙으로 정한다(대지와 정북 인접 대지가 전용·일반주거지역일 때)",
+          "4. 면적 상한은 대지면적 × 건폐율(용적률) ÷ 100 이다(rules.json 의 limits.area)"
+        ],
+        "url_templates": {
+          "sigungu": "data/v0/scale/sigungu.json",
+          "ratio": "data/v0/scale/ratio/{id}.json",
+          "sunlight": "data/v0/scale/sunlight/{id}.json",
+          "zones": "data/v0/scale/zones.json",
+          "rules": "data/v0/scale/rules.json"
+        }
+      }
+    },
+    {
+      "name": "list_laws",
+      "status": "available",
+      "description": "들어 있는 법령의 목록(법령ID, 이름, 약칭, 법종, 수집 층, 시행일, 조문·별표·부칙의 수). 법령 이름을 모를 때 먼저 부른다.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "이름·약칭·줄임말의 일부. 주지 않으면 전부"
+          },
+          "tier": {
+            "type": "number",
+            "description": "수집 층: 0 바탕 법령, 1 하위 규칙, 2 고시·훈령, 3 인용 법령, 4 관계 법령(건축물), 5 관계 법령"
+          }
+        }
+      },
+      "output": "[{ id, name, abbr, aliases, kind, tier, tier_name, dept, promul_dt, promul_no, ef_dt, revision_kind, upcoming[], articles, deleted, byul, addenda, path }]",
+      "call": {
+        "function": "listLaws({ q, tier })",
+        "example": "await window.archlaw.listLaws({ q: \"주차장\" })"
+      },
+      "static": {
+        "about": "파일 하나",
+        "steps": [
+          "data/v0/laws.json 의 items 를 훑는다. tiers 에 수집 층의 이름이 있다"
+        ],
+        "url_templates": {
+          "list": "data/v0/laws.json"
+        }
+      }
+    },
+    {
+      "name": "get_law",
+      "status": "available",
+      "description": "법령 하나의 머리(법종·시행일·시행 전 개정)와 조문 제목 목록, 별표 목록, 부칙 건수. 본문 전체가 필요하면 full 을 준다.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "law"
+        ],
+        "properties": {
+          "law": {
+            "type": "string",
+            "description": "법령ID(예: 001823) 또는 이름. 정식 이름·약칭·줄임말이 통째로 같으면 된다(띄어쓰기와 가운뎃점은 무시). 예: 건축법, 국토계획법, 건축법 시행령"
+          },
+          "full": {
+            "type": "boolean",
+            "description": "true 면 법령 파일 전체(조문의 글, 위임·참조, 용어 정의)"
+          }
+        }
+      },
+      "output": "{ id, name, kind, dept, ef_dt, upcoming[], articles[{jo, number, title, part, chapter, section, deleted}], byul[{kind, no, number, title, path}], addenda{count, path}, definitions } | null",
+      "call": {
+        "function": "getLaw(law, { full })",
+        "example": "await window.archlaw.getLaw(\"건축법\")"
+      },
+      "static": {
+        "about": "파일 둘",
+        "steps": [
+          "1. data/v0/laws.json 에서 이름(name·abbr·aliases)으로 법령ID 를 찾는다",
+          "2. data/v0/law/<법령ID>.json 을 받는다. articles[] 가 조문(원문 순서), byul[] 이 별표 목록, addenda 가 부칙 파일의 주소다"
+        ],
+        "url_templates": {
+          "list": "data/v0/laws.json",
+          "law": "data/v0/law/{id}.json"
+        }
+      }
+    },
+    {
+      "name": "get_article",
+      "status": "available",
+      "description": "조문 하나의 현행 본문(항·호·목은 줄바꿈)과, 그 조문에 붙은 위임·참조. \"건축법 제55조가 뭐라고 하나\" 같은 질문에 쓴다.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "law",
+          "article"
+        ],
+        "properties": {
+          "law": {
+            "type": "string",
+            "description": "법령ID(예: 001823) 또는 이름. 정식 이름·약칭·줄임말이 통째로 같으면 된다(띄어쓰기와 가운뎃점은 무시). 예: 건축법, 국토계획법, 건축법 시행령"
+          },
+          "article": {
+            "type": "string",
+            "description": "조문 번호. 제55조 · 55 · 제8조의2 · 6자리 조 번호(005500) 가운데 어느 것이든"
+          }
+        }
+      },
+      "output": "{ law{id, name, kind, ef_dt}, jo, number, title, part, chapter, section, ef_dt, change, deleted, text, delegations[], delegated_from[], refs[], refs_in[] } | null",
+      "call": {
+        "function": "getArticle(law, article)",
+        "example": "await window.archlaw.getArticle(\"건축법\", \"제55조\")"
+      },
+      "static": {
+        "about": "get_law 와 같은 파일",
+        "steps": [
+          "data/v0/law/<법령ID>.json 의 articles[] 에서 number 가 같은 것(또는 jo: 조 4자리 + 가지 2자리, 제8조의2 = 000802)을 고른다. text 가 조문 전체다"
+        ],
+        "url_templates": {
+          "law": "data/v0/law/{id}.json"
+        }
+      }
+    },
+    {
+      "name": "get_delegation",
+      "status": "available",
+      "description": "조문이 맡긴 곳(시행령·시행규칙·행정규칙·자치법규)과, 그 조문에 맡긴 상위 조문. 조문 파일에 함께 들어 있어 get_article 의 답에서 읽는다.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "law",
+          "article"
+        ],
+        "properties": {
+          "law": {
+            "type": "string",
+            "description": "법령ID(예: 001823) 또는 이름. 정식 이름·약칭·줄임말이 통째로 같으면 된다(띄어쓰기와 가운뎃점은 무시). 예: 건축법, 국토계획법, 건축법 시행령"
+          },
+          "article": {
+            "type": "string",
+            "description": "조문 번호. 제55조 · 55 · 제8조의2 · 6자리 조 번호(005500) 가운데 어느 것이든"
+          }
+        }
+      },
+      "output": "getArticle 의 답에서 delegations[{scope, kind, line, target, doc, jo, title, guessed?, ordinances?}] 와 delegated_from[{doc, jo, scope, kind}]. doc·jo 가 있으면 그 조문이 묶음 안에 있다(doc \"law:002118\" → data/v0/law/002118.json)",
+      "call": {
+        "function": "getArticle(law, article)",
+        "example": "(await window.archlaw.getArticle(\"건축법\", \"제2조\")).delegations"
+      },
+      "static": {
+        "about": "get_article 과 같다",
+        "steps": [
+          "조문의 delegations 와 delegated_from 을 읽는다. 맡은 조문의 본문은 doc·jo 로 그 법령 파일에서 받는다. 자치법규는 조례의 수(ordinances)만 있다"
+        ],
+        "url_templates": {
+          "law": "data/v0/law/{id}.json"
+        }
+      }
+    },
+    {
+      "name": "get_references",
+      "status": "available",
+      "description": "조문이 가리키는 조문·별표(refs)와, 그 조문을 가리키는 조문(refs_in). get_article 의 답에서 읽는다.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "law",
+          "article"
+        ],
+        "properties": {
+          "law": {
+            "type": "string",
+            "description": "법령ID(예: 001823) 또는 이름. 정식 이름·약칭·줄임말이 통째로 같으면 된다(띄어쓰기와 가운뎃점은 무시). 예: 건축법, 국토계획법, 건축법 시행령"
+          },
+          "article": {
+            "type": "string",
+            "description": "조문 번호. 제55조 · 55 · 제8조의2 · 6자리 조 번호(005500) 가운데 어느 것이든"
+          }
+        }
+      },
+      "output": "getArticle 의 답에서 refs[{kind: article | attachment, label, law, doc, jo, number, res: ok | missing | external | unknown}] 와 refs_in[[법령ID, jo]]",
+      "call": {
+        "function": "getArticle(law, article)",
+        "example": "(await window.archlaw.getArticle(\"건축법\", \"제55조\")).refs_in"
+      },
+      "static": {
+        "about": "get_article 과 같다",
+        "steps": [
+          "조문의 refs 와 refs_in 을 읽는다. refs_in 의 법령 이름과 조문 제목은 그 법령 파일(data/v0/law/<법령ID>.json)을 받아야 안다"
+        ],
+        "url_templates": {
+          "law": "data/v0/law/{id}.json"
+        }
+      }
+    },
+    {
+      "name": "get_attachment",
+      "status": "available",
+      "description": "별표 하나의 글. 표는 Markdown 표로 들어 있다. 서식은 없다. 글이 다듬어진 것(text_kind 가 refined)이면 띄어쓰기가 원문과 다를 수 있다.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "law",
+          "number"
+        ],
+        "properties": {
+          "law": {
+            "type": "string",
+            "description": "법령ID(예: 001823) 또는 이름. 정식 이름·약칭·줄임말이 통째로 같으면 된다(띄어쓰기와 가운뎃점은 무시). 예: 건축법, 국토계획법, 건축법 시행령"
+          },
+          "number": {
+            "type": "string",
+            "description": "별표 번호. 별표 1 · 1 · 별표 1의2"
+          }
+        }
+      },
+      "output": "{ law{id, name, ef_dt}, kind, no, number, title, deleted, ef_dt, text_kind: refined | raw, text, tables, hwp, pdf } | null. hwp·pdf 는 https://www.law.go.kr 뒤에 붙이는 원문 파일의 경로",
+      "call": {
+        "function": "getAttachment(law, number)",
+        "example": "await window.archlaw.getAttachment(\"건축법 시행령\", \"별표 1\")"
+      },
+      "static": {
+        "about": "파일 둘",
+        "steps": [
+          "1. data/v0/law/<법령ID>.json 의 byul[] 에서 number 가 같은 줄의 path 를 읽는다",
+          "2. data/v0/<path> 를 받는다(byul/<법령ID>/<번호>.json, 1의2 는 1-2)"
+        ],
+        "url_templates": {
+          "law": "data/v0/law/{id}.json",
+          "byul": "data/v0/byul/{id}/{no}.json"
+        }
+      }
+    },
+    {
+      "name": "get_addenda",
+      "status": "available",
+      "description": "법령의 부칙 전부(공포 차수마다 제목과 글). 시행일·경과조치를 볼 때 쓴다.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "law"
+        ],
+        "properties": {
+          "law": {
+            "type": "string",
+            "description": "법령ID(예: 001823) 또는 이름. 정식 이름·약칭·줄임말이 통째로 같으면 된다(띄어쓰기와 가운뎃점은 무시). 예: 건축법, 국토계획법, 건축법 시행령"
+          }
+        }
+      },
+      "output": "{ law{id, name}, items[{ord, promul_dt, promul_no, title, text}] } | null",
+      "call": {
+        "function": "getAddenda(law)",
+        "example": "await window.archlaw.getAddenda(\"건축법\")"
+      },
+      "static": {
+        "about": "파일 하나",
+        "steps": [
+          "data/v0/addenda/<법령ID>.json 을 받는다"
+        ],
+        "url_templates": {
+          "addenda": "data/v0/addenda/{id}.json"
+        }
+      }
+    },
+    {
+      "name": "get_zoning",
+      "status": "planned",
+      "description": "지자체 조례의 용도지역별 건축제한(지을 수 있는 건축물의 목록)과 건폐율·용적률. 함수는 아직 없고 파일은 있다: data/v0/zoning.json(목록) 과 data/v0/zoning/<자치법규ID>.json 의 units[], 시행령의 기준 목록은 data/v0/zoning/decree.json"
+    },
+    {
+      "name": "get_ordinance",
+      "status": "available",
+      "description": "지자체 조례(건축·주차장·도시계획) 하나의 조문과 별표 글. 자치법규ID 로 고르거나, 시군구 코드와 종류로 고른다(자치구는 광역 조례로 간다). 별표의 글은 첨부 파일에서 꺼낸 것이라 그림은 빠져 있다.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "자치법규ID(예: 2000719). data/v0/ordins.json 의 id"
+          },
+          "sigungu": {
+            "type": "string",
+            "description": "시군구 코드 5자리. kind 와 함께 준다"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "도시계획",
+              "건축"
+            ],
+            "description": "sigungu 로 고를 때의 조례 종류. 주차장 조례는 id 로 고른다(목록은 listOrdinances({ kind: \"주차장\" }))"
+          },
+          "article": {
+            "type": "string",
+            "description": "조문 번호(제44조 · 44). 주면 그 조문만"
+          }
+        }
+      },
+      "output": "{ id, kind, org, sido, level, name, ef_dt, articles[{number, title, heading, text}], byul[{ord, no, title, status, chars, text}] } | null. article 을 주면 { ordinance{id, name, org, kind, ef_dt}, number, title, text }",
+      "call": {
+        "function": "getOrdinance({ id, sigungu, kind }, article)",
+        "example": "await window.archlaw.getOrdinance({ sigungu: \"11680\", kind: \"도시계획\" }, \"제44조\")"
+      },
+      "static": {
+        "about": "파일 둘",
+        "steps": [
+          "1. data/v0/ordins.json 의 items 에서 지자체(org)와 종류(kind)로 자치법규ID 를 찾는다. 시군구 코드로는 data/v0/scale/sigungu.json 의 줄이 도시계획 조례(ratio)와 건축 조례(sunlight)의 ID 를 준다",
+          "2. data/v0/ordin/<자치법규ID>.json 을 받는다. articles[] 에서 heading 이 true 인 줄은 장·절의 머리다"
+        ],
+        "url_templates": {
+          "list": "data/v0/ordins.json",
+          "ordinance": "data/v0/ordin/{id}.json",
+          "sigungu": "data/v0/scale/sigungu.json"
+        }
+      }
+    },
+    {
+      "name": "search",
+      "status": "planned",
+      "description": "법령 조문과 별표에서 낱말 찾기. 아직 없다. 이름으로 찾는 것은 list_laws 와 data/v0/ordins.json 으로 한다"
+    },
+    {
+      "name": "search_zoning",
+      "status": "planned",
+      "description": "전국 조례의 용도지역 건축물 목록에서 시설 찾기. 아직 없다. 이름으로 찾는 것은 list_laws 와 data/v0/ordins.json 으로 한다"
+    },
+    {
+      "name": "search_ordinances",
+      "status": "planned",
+      "description": "조례 조문과 별표에서 낱말 찾기. 아직 없다. 이름으로 찾는 것은 list_laws 와 data/v0/ordins.json 으로 한다"
+    }
+  ]
+}

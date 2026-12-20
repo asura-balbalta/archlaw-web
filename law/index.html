@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>법령·조례 · 건축 법규 데이터</title>
+<meta name="description" content="건축 관련 법령 465종과 지방자치단체의 건축·주차장·도시계획 조례 622건을 조문 단위로 읽는다. 조문마다 위임과 참조가 붙어 있다. 출처는 법제처 국가법령정보센터이고 법적 효력이 없는 참고 자료다.">
+<link rel="stylesheet" href="../assets/site.css">
+<script type="module" src="../assets/fluent.js"></script>
+</head>
+<body>
+<div class="top"><div class="in">
+    <b>건축 법규 데이터</b>
+    <nav aria-label="이 사이트">
+        <a href="../">규모검토</a>
+        <a href="./" aria-current="page">법령·조례</a>
+        <a href="../wmcp/">에이전트용</a>
+    </nav>
+</div></div>
+
+<main class="in" id="main">
+    <!-- 스크립트 없이 읽는 쪽(에이전트 포함)을 위한 안내. 화면이 그려지면 바뀐다 -->
+    <div class="hero">
+        <h1>법령·조례</h1>
+        <p>건축 관련 법령과 지방자치단체의 건축·주차장·도시계획 조례를 조문 단위로 읽습니다. 이 화면은 스크립트로 그립니다. 스크립트 없이 받으려면 같은 내용이 파일로 있습니다: 법령 목록 <a href="../data/v0/laws.json"><code>data/v0/laws.json</code></a>, 법령 한 편 <code>data/v0/law/&lt;법령ID&gt;.json</code>, 조례 목록 <a href="../data/v0/ordins.json"><code>data/v0/ordins.json</code></a>, 조례 한 편 <code>data/v0/ordin/&lt;자치법규ID&gt;.json</code>. 받는 법은 <a href="../wmcp/">에이전트용 안내</a>에 있습니다.</p>
+    </div>
+</main>
+
+<footer class="in">
+    <p>법령과 조례의 글은 법제처 <a href="https://www.law.go.kr" rel="noopener">국가법령정보센터</a>에서 받은 것입니다. 법적 효력이 없는 참고 자료입니다. 효력은 관보·공보에 실린 법령과 조례에 있으니 원문을 확인하세요.</p>
+    <p id="foot-asof"></p>
+</footer>
+
+<script type="module">
+import { createClient } from "../assets/archlaw.js"
+
+const law = createClient()
+window.archlaw = law
+
+// ---------------------------------------------------------------- 도우미
+/** 요소를 만든다. attrs 의 값이 null·false 면 넣지 않는다 */
+function el(tag, attrs = {}, ...kids) {
+    const node = document.createElement(tag)
+    for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) node.setAttribute(k, v === true ? "" : v)
+    node.append(...kids.flat().filter(k => k != null && k !== false))
+    return node
+}
+const main = document.getElementById("main")
+const date = s => (s && s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6)}` : s ?? "")
+const fmt = n => Number(n).toLocaleString("ko-KR")
+/** 주소를 만든다: href({ law: "001823" }, "j005500") → "?law=001823#j005500" */
+const href = (params = {}, hash = "") => {
+    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== "")).toString()
+    return (q ? "?" + q : "./") + (hash ? "#" + encodeURIComponent(hash) : "")
+}
+/** 조문 키의 doc("law:001823" · "ordin:2000719") → 이 화면의 주소 */
+const docHref = (doc, hash) => {
+    const [kind, id] = String(doc).split(":")
+    return kind === "ordin" ? href({ ordin: id }, hash) : href({ law: id }, hash)
+}
+/** jo("006408") → "제64조의8" */
+const joLabel = jo => `제${Number(jo.slice(0, 4))}조${Number(jo.slice(4)) ? "의" + Number(jo.slice(4)) : ""}`
+/** 화면을 바꾼다. 빈 값(없는 안내문 등)은 걸러 낸다 — replaceChildren 은 null 을 글자로 찍는다 */
+const show = (...nodes) => main.replaceChildren(...nodes.flat().filter(x => x != null && x !== false))
+const notice = (text, warn = false) => el("div", { class: "msg" + (warn ? " warn" : "") }, text)
+const crumb = (...items) => el("p", { class: "crumb" }, items.flatMap((x, i) => (i ? [" › ", x] : [x])))
+
+/**
+ * 조문·별표의 글을 그린다. 줄바꿈과 들여쓰기는 그대로 두고, 표만 표로 바꾼다:
+ * "|" 로 시작하는 줄의 묶음(Markdown 표)은 <table>, ``` 로 싼 묶음(선으로 그린 표)은 <pre>
+ */
+function renderText(text, lead = null) {
+    const out = [], lines = String(text ?? "").split("\n")
+    let plain = []
+    const flush = () => {
+        if (!plain.length) return
+        const body = plain.join("\n").replace(/^\n+|\n+$/g, "")
+        plain = []
+        if (!body) return
+        // 조문의 첫머리 "제55조(건축물의 건폐율)" 은 굵게
+        if (lead && !out.length && body.startsWith(lead)) out.push(el("div", { class: "text" }, el("b", {}, lead), body.slice(lead.length)))
+        else out.push(el("div", { class: "text" }, body))
+    }
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i]
+        if (line.trim().startsWith("```")) {
+            flush()
+            const block = []
+            for (i++; i < lines.length && !lines[i].trim().startsWith("```"); i++) block.push(lines[i])
+            out.push(el("pre", { class: "boxed" }, block.join("\n")))
+        } else if (/^\s*\|.*\|\s*$/.test(line)) {
+            flush()
+            const rows = []
+            for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) rows.push(lines[i].trim().slice(1, -1).split("|").map(c => c.trim()))
+            i--
+            const isRule = r => r.every(c => /^:?-{2,}:?$/.test(c))
+            const head = rows.length > 1 && isRule(rows[1]) ? rows[0] : null
+            const body = rows.filter((r, k) => !isRule(r) && !(head && k === 0))
+            const cell = (tag, c) => { const node = el(tag); c.split(/<br\s*\/?>/i).forEach((part, k) => { if (k) node.append(el("br")); node.append(part) }); return node }
+            out.push(el("div", { class: "scroll" }, el("table", { class: "doc-table" },
+                head ? el("thead", {}, el("tr", {}, head.map(c => cell("th", c)))) : null,
+                el("tbody", {}, body.map(r => el("tr", {}, r.map(c => cell("td", c))))))))
+        } else plain.push(line)
+    }
+    flush()
+    return out
+}
+
+/** 접었다 펴는 칸. 펼 때 한 번만 그린다 */
+function fold(summary, build, open = false) {
+    const d = el("details", { class: "fold", open }, el("summary", {}, summary))
+    let done = false
+    const fill = () => { if (!done) { done = true; d.append(...[build()].flat()) } }
+    if (open) fill()
+    d.addEventListener("toggle", () => d.open && fill())
+    return d
+}
+
+// ---------------------------------------------------------------- 목록
+/** 목록 화면: 법령 | 조례, 이름으로 좁히기 */
+async function showList(q) {
+    const tab = q.get("tab") === "ordin" ? "ordin" : "law"
+    const m = await law.meta()
+    const paths = m.sets[tab].paths
+    const list = await law.load(paths.list)
+    const flat = s => String(s ?? "").replace(/[\sㆍ·]/g, "")
+    const input = el("fluent-text-input", { id: "q", placeholder: tab === "law" ? "이름으로 찾기 — 예: 건축법, 주차장, 소방" : "조례나 지자체 이름으로 찾기 — 예: 서울, 수원시, 주차장", "aria-label": "이름으로 찾기" })
+    const pills = el("div", { class: "pills", role: "group", "aria-label": "좁히기" })
+    const count = el("p", { class: "count", "aria-live": "polite" })
+    const rows = el("div", { class: "rows" })
+    let pick = q.get(tab === "law" ? "tier" : "kind") ?? ""
+    let limit = 100
+
+    const options = tab === "law"
+        ? [["", "전체"], ...Object.entries(list.tiers)]
+        : [["", "전체"], ["건축", "건축 조례"], ["주차장", "주차장 조례"], ["도시계획", "도시계획 조례"]]
+    for (const [value, label] of options) {
+        pills.append(el("button", { type: "button", class: "pill", "data-v": value, "aria-pressed": String(value === pick) }, label))
+    }
+    pills.addEventListener("click", e => {
+        const b = e.target.closest(".pill")
+        if (!b) return
+        pick = b.dataset.v
+        limit = 100
+        for (const x of pills.children) x.setAttribute("aria-pressed", String(x === b))
+        draw()
+    })
+
+    function draw() {
+        const key = flat(input.value)
+        const hit = list.items.filter(it => tab === "law"
+            ? (pick === "" || String(it.tier) === pick) && (!key || [it.name, it.abbr, ...it.aliases].some(n => flat(n).includes(key)))
+            : (pick === "" || it.kind === pick) && (!key || flat(it.name).includes(key) || flat(it.org).includes(key)))
+        count.textContent = `${fmt(hit.length)}건` + (hit.length > limit ? ` 가운데 ${limit}건을 보여 줍니다` : "")
+        rows.replaceChildren(...hit.slice(0, limit).map(it => tab === "law"
+            ? el("a", { class: "row", href: href({ law: it.id }) },
+                el("b", {}, it.name), it.abbr ? el("span", { class: "sub" }, ` (${it.abbr})`) : null,
+                el("span", { class: "sub" }, `${it.kind} · 시행 ${date(it.ef_dt)} · 조문 ${fmt(it.articles)}` + (it.byul ? ` · 별표 ${it.byul}` : "") + (it.upcoming?.length ? ` · 시행 전 개정 ${it.upcoming.length}` : "")))
+            : el("a", { class: "row", href: href({ ordin: it.id }) },
+                el("b", {}, it.name),
+                el("span", { class: "sub" }, `${it.kind} 조례 · 시행 ${date(it.ef_dt)} · 조문 ${fmt(it.articles)}` + (it.byul ? ` · 별표 ${it.byul}` : "")))))
+        if (hit.length > limit) rows.append(el("button", { type: "button", class: "pill more" }, `${Math.min(200, hit.length - limit)}건 더 보기`))
+        if (!hit.length) rows.append(notice("맞는 것이 없습니다. 이름의 일부만 쳐 보세요. 본문에서 낱말을 찾는 검색은 아직 없습니다."))
+    }
+    rows.addEventListener("click", e => { if (e.target.closest(".more")) { limit += 200; draw() } })
+    for (const ev of ["input", "change"]) input.addEventListener(ev, () => { limit = 100; draw() })
+
+    const c = m.sets
+    show(
+        el("div", { class: "hero" },
+            el("h1", {}, "법령·조례"),
+            el("p", {}, `건축 관련 법령 ${fmt(c.law.counts.laws)}종(조문 ${fmt(c.law.counts.articles)}개, 별표 ${fmt(c.law.counts.byul)}개)과 지방자치단체의 건축·주차장·도시계획 조례 ${fmt(c.ordin.counts.ordinances)}건을 조문 단위로 읽습니다. 조문마다 위임과 참조가 붙어 있습니다.`)),
+        el("section", {},
+            el("div", { class: "tabs", role: "tablist" },
+                el("a", { href: href({}), role: "tab", "aria-selected": String(tab === "law") }, `법령 ${fmt(c.law.counts.laws)}`),
+                el("a", { href: href({ tab: "ordin" }), role: "tab", "aria-selected": String(tab === "ordin") }, `조례 ${fmt(c.ordin.counts.ordinances)}`)),
+            el("div", { class: "card" },
+                input, pills, count, rows),
+            el("p", { class: "count" }, "이름으로만 찾습니다. 본문에서 낱말을 찾는 검색은 준비 중입니다.")))
+    await customElements.whenDefined("fluent-text-input")
+    if (q.get("q")) input.value = q.get("q")
+    draw()
+}
+
+// ---------------------------------------------------------------- 법령 한 편
+let LAW_NAMES = null
+/** 법령ID → 이름(역참조의 이름을 적을 때) */
+async function lawNames() {
+    LAW_NAMES ??= Object.fromEntries((await law.listLaws()).map(it => [it.id, it.name]))
+    return LAW_NAMES
+}
+
+/** 법령의 머리(이름, 법종, 시행일, 시행 전 개정) */
+function lawHead(f, here = null) {
+    return [
+        crumb(el("a", { href: href({}) }, "법령·조례"), here ? el("a", { href: href({ law: f.id }) }, f.name) : f.name, here),
+        el("h1", {}, here ? `${f.name} ${here}` : f.name),
+        el("p", { class: "facts" },
+            el("fluent-badge", { appearance: "tint", color: "brand" }, f.kind),
+            f.tier_name ? el("fluent-badge", { appearance: "tint", color: "informative" }, f.tier_name) : null,
+            ` 시행 ${date(f.ef_dt)}` + (f.promul_no ? ` · 공포 ${date(f.promul_dt)} 제${Number(f.promul_no)}호(${f.revision_kind})` : "") + (f.dept ? ` · ${f.dept}` : "")),
+    ]
+}
+
+/** 조문 아래의 위임·참조 칸 */
+function articleLinks(a, names) {
+    const out = []
+    if (a.delegations?.length) out.push(fold(`위임 ${a.delegations.length}`, () => el("ul", { class: "links" }, a.delegations.map(d => el("li", {},
+        el("span", { class: "tag" }, d.kind), " ",
+        d.doc && d.jo ? el("a", { href: docHref(d.doc, "j" + d.jo) }, `${d.target} ${joLabel(d.jo)}${d.title ? `(${d.title})` : ""}`)
+            : d.doc ? el("a", { href: docHref(d.doc) }, d.target)
+            : d.target ?? (d.ordinances ? `지방자치단체의 조례 ${fmt(d.ordinances)}건` : d.link),
+        d.guessed ? " (대상은 추정)" : "",
+        d.scope ? el("span", { class: "sub" }, ` — ${d.scope}: ${d.line}`) : el("span", { class: "sub" }, ` — ${d.line}`))))))
+    if (a.delegated_from?.length) out.push(fold(`근거 ${a.delegated_from.length}`, () => el("ul", { class: "links" }, a.delegated_from.map(d => el("li", {},
+        el("a", { href: docHref(d.doc, "j" + d.jo) }, `${names[d.doc.split(":")[1]] ?? d.doc} ${joLabel(d.jo)}${d.scope ? d.scope : ""}`),
+        el("span", { class: "sub" }, ` 이 맡긴 ${d.kind}`))))))
+    const refs = (a.refs ?? []).filter(r => !r.via_range)
+    if (refs.length) out.push(fold(`참조 ${refs.length}`, () => el("ul", { class: "links" }, refs.map(r => el("li", {},
+        r.res === "ok" && r.doc
+            ? el("a", { href: r.kind === "attachment" ? href({ law: r.doc.split(":")[1], byul: r.number }) : docHref(r.doc, "j" + r.jo) }, r.label)
+            : r.label,
+        r.res === "external" ? el("span", { class: "sub" }, " (이 묶음에 없는 법령)") : r.res === "missing" ? el("span", { class: "sub" }, " (그 조문을 찾지 못함)") : null)))))
+    if (a.refs_in?.length) out.push(fold(`이 조문을 가리키는 조문 ${a.refs_in.length}`, () => el("ul", { class: "links cols" }, a.refs_in.map(([id, jo]) => el("li", {},
+        el("a", { href: href({ law: id }, "j" + jo) }, `${names[id] ?? id} ${joLabel(jo)}`))))))
+    return out.length ? el("div", { class: "art-links" }, out) : null
+}
+
+async function showLaw(q) {
+    const f = await law.getLaw(q.get("law"), { full: true })
+    if (!f) return show(crumb(el("a", { href: href({}) }, "법령·조례")), notice(`법령 ${q.get("law")} 을 찾지 못했습니다.`, true))
+    document.title = `${f.name} · 건축 법규 데이터`
+
+    if (q.get("byul")) {
+        const b = await law.getAttachment(f.id, q.get("byul"))
+        if (!b) return show(...lawHead(f, q.get("byul")), notice("이 별표를 찾지 못했습니다.", true))
+        document.title = `${f.name} ${b.number} · 건축 법규 데이터`
+        const site = "https://www.law.go.kr"
+        return show(...lawHead(f, b.number),
+            el("h2", {}, b.title),
+            b.deleted ? notice("삭제된 별표입니다.", true) : null,
+            el("p", { class: "facts" }, b.ef_dt ? `시행 ${date(b.ef_dt)} · ` : "", "원문 파일: ",
+                b.hwp ? el("a", { href: site + b.hwp, rel: "noopener" }, "HWP") : null, b.hwp && b.pdf ? " · " : "",
+                b.pdf ? el("a", { href: site + b.pdf, rel: "noopener" }, "PDF") : null, " (국가법령정보센터)"),
+            b.text_kind === "refined" ? notice("법제처가 준 글의 끊긴 줄을 잇고 표를 다듬은 것입니다. 띄어쓰기는 추정이라 낱말 사이가 원문과 다를 수 있습니다. 정확한 글과 그림은 위의 원문 파일로 확인하세요.") : null,
+            el("div", { class: "card doc" }, renderText(b.text)))
+    }
+
+    if (q.get("addenda")) {
+        const ad = await law.getAddenda(f.id)
+        return show(...lawHead(f, "부칙"),
+            el("p", { class: "count" }, `${fmt(ad.items.length)}건. 최근 것이 위에 옵니다.`),
+            el("div", { class: "card doc" }, [...ad.items].reverse().map((x, i) => fold(x.title, () => renderText(x.text), i === 0))))
+    }
+
+    const names = await lawNames()
+    const live = f.articles.filter(a => !a.deleted).length
+    // 목차: 장(章)마다 묶는다
+    const groups = []
+    for (const a of f.articles) {
+        const g = [a.part, a.chapter].filter(Boolean).join(" ") || ""
+        if (!groups.length || groups.at(-1).name !== g) groups.push({ name: g, items: [] })
+        groups.at(-1).items.push(a)
+    }
+    const toc = el("nav", { class: "toc", "aria-label": "목차" }, groups.map((g, i) => {
+        const links = g.items.map(a => el("a", { href: "#j" + a.jo, class: a.deleted ? "gone" : null }, a.number === "본문" ? "본문" : `${a.number}${a.title ? ` ${a.title}` : ""}`))
+        return g.name ? el("details", { open: groups.length <= 3 || i === 0 }, el("summary", {}, g.name), links) : el("div", {}, links)
+    }))
+
+    let lastGroup = null, lastSection = null
+    const body = []
+    for (const a of f.articles) {
+        const g = [a.part, a.chapter].filter(Boolean).join(" ")
+        if (g && g !== lastGroup) { body.push(el("h2", { class: "chap" }, g)); lastGroup = g; lastSection = null }
+        const s = [a.section, a.subsection].filter(Boolean).join(" ")
+        if (s && s !== lastSection) { body.push(el("h3", { class: "sect" }, s)); lastSection = s }
+        const lead = a.title ? `${a.number}(${a.title})` : a.number
+        body.push(el("article", { id: "j" + a.jo, class: "art" + (a.deleted ? " gone" : "") },
+            a.text ? renderText(a.text, lead) : el("div", { class: "text" }, el("b", {}, lead), " (글이 없습니다. 법제처에 첨부 파일로만 올라온 본문입니다)"),
+            articleLinks(a, names)))
+    }
+
+    show(...lawHead(f),
+        f.upcoming?.length ? notice(`이 화면의 글은 현행(시행 ${date(f.ef_dt)})입니다. 공포됐지만 아직 시행 전인 개정이 ${f.upcoming.length}건 있습니다: ` + f.upcoming.map(u => `${date(u.ef_dt)} 시행(${u.revision_kind})`).join(", ") + ". 그 개정의 글은 여기에 없습니다.") : null,
+        el("p", { class: "facts" },
+            `조문 ${fmt(live)}개` + (f.articles.length > live ? `(삭제 ${f.articles.length - live}개 따로)` : ""),
+            f.byul.length ? [" · ", el("a", { href: "#byul" }, `별표 ${f.byul.length}`)] : null,
+            f.addenda.count ? [" · ", el("a", { href: href({ law: f.id, addenda: 1 }) }, `부칙 ${f.addenda.count}`)] : null,
+            f.definitions.length ? [" · ", el("a", { href: "#defs" }, `용어 정의 ${f.definitions.length}`)] : null,
+            " · ", el("a", { href: `../data/v0/law/${f.id}.json` }, "이 법령의 파일(JSON)")),
+        el("div", { class: "doc-grid" },
+            el("aside", {}, el("details", { class: "toc-wrap", open: matchMedia("(min-width: 900px)").matches }, el("summary", {}, "목차"), toc)),
+            el("div", { class: "card doc" }, body,
+                f.byul.length ? el("section", { id: "byul" }, el("h2", { class: "chap" }, "별표"),
+                    el("ul", { class: "links" }, f.byul.map(b => el("li", { class: b.deleted ? "gone" : null },
+                        el("a", { href: href({ law: f.id, byul: b.number }) }, `${b.number} ${b.title}`),
+                        b.deleted ? el("span", { class: "sub" }, " (삭제)") : null)))) : null,
+                f.definitions.length ? el("section", { id: "defs" }, el("h2", { class: "chap" }, "용어 정의"),
+                    fold(`이 법령이 정의한 용어 ${f.definitions.length}개`, () => el("dl", { class: "defs" }, f.definitions.flatMap(d => [
+                        el("dt", {}, el("a", { href: "#j" + d.jo }, d.term), el("span", { class: "sub" }, ` ${joLabel(d.jo)}`)),
+                        el("dd", {}, d.text)])))) : null)))
+}
+
+// ---------------------------------------------------------------- 조례 한 편
+async function showOrdin(q) {
+    const f = await law.getOrdinance({ id: q.get("ordin") })
+    if (!f) return show(crumb(el("a", { href: href({ tab: "ordin" }) }, "법령·조례")), notice(`조례 ${q.get("ordin")} 을 찾지 못했습니다.`, true))
+    document.title = `${f.name} · 건축 법규 데이터`
+    const used = new Set()
+    const anchor = a => { const id = a.number.replace(/\s/g, ""); if (!id || used.has(id)) return null; used.add(id); return id }
+    const arts = f.articles.map(a => ({ ...a, anchor: a.heading ? null : anchor(a) }))
+    const toc = el("nav", { class: "toc", "aria-label": "목차" }, arts.map(a => a.heading
+        ? el("b", {}, a.title)
+        : el("a", { href: a.anchor ? "#" + encodeURIComponent(a.anchor) : null }, `${a.number}${a.title ? ` ${a.title}` : ""}`)))
+    const BYUL = { text: null, deleted: "삭제된 별표입니다", unsupported: "첨부 파일의 형식을 읽지 못해 제목만 있습니다", failed: "첨부 파일에서 글을 꺼내지 못해 제목만 있습니다", missing: "첨부 파일이 없어 제목만 있습니다" }
+    show(
+        crumb(el("a", { href: href({ tab: "ordin" }) }, "법령·조례"), f.name),
+        el("h1", {}, f.name),
+        el("p", { class: "facts" },
+            el("fluent-badge", { appearance: "tint", color: "brand" }, `${f.kind} 조례`),
+            el("fluent-badge", { appearance: "tint", color: "informative" }, f.org),
+            ` 시행 ${date(f.ef_dt)} · 조문 ${fmt(arts.filter(a => !a.heading).length)}개`,
+            f.byul.length ? [" · ", el("a", { href: "#byul" }, `별표 ${f.byul.length}`)] : null,
+            " · ", el("a", { href: `../data/v0/ordin/${f.id}.json` }, "이 조례의 파일(JSON)")),
+        el("div", { class: "doc-grid" },
+            el("aside", {}, el("details", { class: "toc-wrap", open: matchMedia("(min-width: 900px)").matches }, el("summary", {}, "목차"), toc)),
+            el("div", { class: "card doc" },
+                arts.map(a => a.heading
+                    ? el("h2", { class: "chap" }, a.title)
+                    : el("article", { id: a.anchor, class: "art" }, renderText(a.text, a.title ? `${a.number}(${a.title})` : a.number))),
+                f.byul.length ? el("section", { id: "byul" }, el("h2", { class: "chap" }, "별표"),
+                    notice("별표의 글은 조례의 첨부 파일에서 꺼낸 것이라 그림은 빠져 있고, 표는 선으로 그린 모양 그대로입니다."),
+                    f.byul.map(b => b.status === "text"
+                        ? fold(b.title, () => renderText(b.text))
+                        : el("p", { class: "gone" }, b.title, el("span", { class: "sub" }, ` — ${BYUL[b.status] ?? b.status}`)))) : null)))
+}
+
+// ---------------------------------------------------------------- 시작
+/** 주소의 #자리로 옮기고 잠깐 표시한다(화면을 그린 뒤라 브라우저가 대신 해 주지 않는다) */
+function goHash() {
+    if (!location.hash) return
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)))
+    if (!target) return
+    for (let p = target.parentElement; p; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true
+    document.querySelector(".art.hit")?.classList.remove("hit")
+    target.classList.add("hit")
+    target.scrollIntoView()
+    // 컴포넌트가 등록되면서 위쪽 높이가 바뀔 수 있어 한 번 더 맞춘다
+    setTimeout(() => target.scrollIntoView(), 300)
+}
+
+try {
+    const q = new URLSearchParams(location.search)
+    if (q.get("law")) await showLaw(q)
+    else if (q.get("ordin")) await showOrdin(q)
+    else await showList(q)
+    goHash()
+    addEventListener("hashchange", goHash)
+    const a = (await law.meta()).as_of
+    document.getElementById("foot-asof").textContent = `기준일: 법령 ${a.laws.to} · 도시계획 조례 ${a.plan_ordinances.to} · 건축 조례 ${a.building_ordinances.to}`
+} catch (e) {
+    main.append(notice("데이터를 불러오지 못했습니다: " + e.message, true))
+}
+</script>
+</body>
+</html>
