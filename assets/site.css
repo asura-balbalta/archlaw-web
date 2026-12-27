@@ -170,3 +170,13 @@ pre.boxed { font-size: 12px; line-height: 16px; white-space: pre; }
 .defs { margin: 8px 0 0; }
 .defs dt { font-weight: 600; margin-top: 8px; }
 .defs dd { margin: 0; color: var(--ink-2); }
+
+/*
+ * 고르기 칸의 목록(fluent-listbox): 최대 높이를 anchor-size() 없이 준다.
+ * 컴포넌트의 기본값은 calc(50vh - anchor-size(self-block)) 인데, 사파리(WebKit 27.2 에서 재현)는 이 식이 걸린 목록을
+ * 스크롤한 뒤 마우스가 움직여 스타일을 다시 계산할 때 목록의 스크롤 위치를 0 으로 되돌린다. 화면은 스크롤된 채로 보이므로
+ * 보이는 항목을 눌러도 맨 위 목록에서 그 자리에 있던 항목이 골라지거나 아무것도 골라지지 않는다.
+ * anchor-size(self-block) 는 칸 자체의 높이(34px)라서 그 값을 직접 넣으면 모양은 같고 문제의 함수만 빠진다.
+ * --listbox-max-height 는 컴포넌트가 높이를 바꾸라고 열어 둔 변수다.
+ */
+fluent-listbox { --listbox-max-height: calc(50vh - 34px); }
