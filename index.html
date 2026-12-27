@@ -12,11 +12,9 @@
 <div class="top"><div class="in">
     <b>건축 법규 데이터</b>
     <nav aria-label="이 사이트">
-        <a href="./" aria-current="page">규모검토</a>
         <a href="law/">법령·조례</a>
-        <a href="#contents">들어 있는 것</a>
-        <a href="#use">쓰는 법</a>
         <a href="wmcp/">에이전트용</a>
+        <a href="./" aria-current="page">규모검토</a>
     </nav>
 </div></div>
 
@@ -90,14 +88,36 @@ const date = s => (s && s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.
 
 /** 고르는 칸을 채운다: 지자체는 시·도 순서와 이름순으로, 용도지역은 세분 21종을 앞에 */
 let SIGUNGU = {}
+/** 시군구 코드 → 목록에서 그 코드를 대표하는 코드(이름과 조례가 같은 코드는 한 줄로 묶는다) */
+let SIGUNGU_ROW = {}
 async function fillForm() {
     await Promise.all(["fluent-dropdown", "fluent-option", "fluent-listbox", "fluent-text-input"].map(n => customElements.whenDefined(n)))
     const paths = (await law.meta()).sets.scale.paths
     const [sg, zones] = await Promise.all([law.load(paths.sigungu), law.load(paths.zones)])
     SIGUNGU = sg.codes
     const option = (value, text) => { const o = el("fluent-option", {}, text); o.value = value; return o }
-    const rows = Object.entries(sg.codes).sort((x, y) => x[0].slice(0, 2).localeCompare(y[0].slice(0, 2)) || x[1].org.localeCompare(y[1].org, "ko") || x[0].localeCompare(y[0]))
-    $("sigungu").querySelector("fluent-listbox").replaceChildren(...rows.map(([code, row]) => option(code, `${row.org} (${code})`)))
+    // 이름(org)과 가리키는 조례가 같은 코드는 한 줄로 묶는다. 자치구인데 구 이름이 빠진 코드, 행정구역 개편으로
+    // 옛 코드와 새 코드가 함께 있는 곳이 있다. 어느 코드로 찾아도 결과가 같으므로 사람에게는 한 줄이면 된다
+    const groups = new Map()
+    for (const [code, row] of Object.entries(sg.codes)) {
+        const key = [row.org, row.ratio, row.sunlight].join("|")
+        if (!groups.has(key)) groups.set(key, { org: row.org, codes: [] })
+        groups.get(key).codes.push(code)
+    }
+    const rows = [...groups.values()].map(g => {
+        g.codes.sort()
+        // 대표 코드: 시·도 본청 코드(끝 세 자리 000)가 있으면 그것, 없으면 가장 작은 코드
+        const main = g.codes.find(x => x.endsWith("000")) ?? g.codes[0]
+        const rest = g.codes.filter(x => x !== main)
+        for (const x of g.codes) SIGUNGU_ROW[x] = main
+        const codes = rest.length === 0 ? main : rest.length === 1 ? `${main} · ${rest[0]}` : `${main} 외 ${rest.length}`
+        return { main, org: g.org, label: `${g.org} (${codes})`, all: g.codes.join(" ") }
+    }).sort((x, y) => x.main.slice(0, 2).localeCompare(y.main.slice(0, 2)) || x.org.localeCompare(y.org, "ko") || x.main.localeCompare(y.main))
+    $("sigungu").querySelector("fluent-listbox").replaceChildren(...rows.map(r => {
+        const o = option(r.main, r.label)
+        o.dataset.codes = r.all   // 묶인 코드로도 찾을 수 있게
+        return o
+    }))
     const zs = Object.values(zones.codes)
     const zoneOptions = () => [
         ...zs.filter(z => z.kind === "subdivided").map(z => option(z.code, `${z.name} (${z.code})`)),
@@ -129,7 +149,7 @@ function filterOptions(dropdown, typed) {
     const flat = s => String(s ?? "").replace(/\s/g, "")
     const key = typed ? flat(dropdown.control?.value) : ""
     for (const o of dropdown.querySelectorAll("fluent-option")) {
-        const hit = !key || flat(o.textContent).includes(key)
+        const hit = !key || flat(o.textContent).includes(key) || (o.dataset.codes ?? "").includes(key)
         o.style.display = hit ? "" : "none"
         o.disabled = !hit
     }
@@ -238,7 +258,12 @@ try {
     for (const id of ["sigungu", "zone", "area", "north"]) for (const ev of ["change", "input"]) $(id).addEventListener(ev, show)
     // 주소의 값으로 미리 채운다(?sigungu=11680&zone=UQA122&area=500&north=UQA122). 고르기 칸은 항목이 등록된 뒤에 넣는다
     const q = new URLSearchParams(location.search)
-    for (const id of ["sigungu", "zone", "north"]) if (q.get(id)) await setChoice($(id), q.get(id))
+    for (const id of ["sigungu", "zone", "north"]) {
+        if (!q.get(id)) continue
+        // 지자체: PNU·법정동 코드나 일반구 코드로 와도 조회 모듈이 찾는 줄(target)의 대표 코드로 고른다
+        const target = id === "sigungu" ? (await law.resolveSigungu(q.get(id))).target : null
+        await setChoice($(id), SIGUNGU_ROW[target] ?? q.get(id))
+    }
     if (q.get("area")) $("area").value = q.get("area")
     await show()
 } catch (e) {
