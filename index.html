@@ -43,7 +43,7 @@
     <p>규모검토에 필요한 값과, <a href="law/">법령·조례의 본문</a>이 있습니다. 본문에서 낱말을 찾는 검색은 준비 중입니다.</p>
     <div class="card">
         <dl class="kv" id="meta">
-            <dt>범위</dt><dd>시군구 × 용도지역의 건폐율·용적률 상한과 근거, 건축 조례의 일조 높이 제한. 건축 관련 법령과 건축·주차장·도시계획 조례의 조문, 별표, 부칙</dd>
+            <dt>범위</dt><dd>시군구 × 용도지역의 건폐율·용적률 상한과 근거, 건축 조례의 일조 높이 제한. 둘 이상의 용도지역에 걸친 대지의 셈은 조회 모듈과 <a href="wmcp/">에이전트용 페이지</a>에 있습니다(이 화면의 규모검토는 용도지역 하나). 건축 관련 법령과 건축·주차장·도시계획 조례의 조문, 별표, 부칙</dd>
             <dt>출처</dt><dd>법제처 국가법령정보센터의 법령과 자치법규</dd>
             <dt>기준일</dt><dd id="m-asof">불러오는 중…</dd>
             <dt>건수</dt><dd id="m-counts">불러오는 중…</dd>
@@ -106,8 +106,9 @@ async function fillForm() {
     }
     const rows = [...groups.values()].map(g => {
         g.codes.sort()
-        // 대표 코드: 시·도 본청 코드(끝 세 자리 000)가 있으면 그것, 없으면 가장 작은 코드
-        const main = g.codes.find(x => x.endsWith("000")) ?? g.codes[0]
+        // 대표 코드: 시·도 본청 코드(끝 세 자리 000)가 있으면 그것, 없으면 지금 쓰는 코드(current — 시·도 코드가
+        // 바뀐 곳은 새 코드) 가운데 가장 작은 것, 그것도 없으면 가장 작은 코드. 묶인 코드는 어느 것도 감추지 않는다
+        const main = g.codes.find(x => x.endsWith("000")) ?? g.codes.find(x => sg.codes[x].current) ?? g.codes[0]
         const rest = g.codes.filter(x => x !== main)
         for (const x of g.codes) SIGUNGU_ROW[x] = main
         const codes = rest.length === 0 ? main : rest.length === 1 ? `${main} · ${rest[0]}` : `${main} 외 ${rest.length}`
@@ -173,7 +174,8 @@ async function fillMeta() {
     const t = m.sets.law?.counts, o = m.sets.ordin?.counts
     $("m-counts").textContent = `시군구 코드 ${fmt(c.sigungu)}개 · 용도지역 코드 ${c.zone_codes}종 · 도시계획 조례 ${c.ratio_ordinances}건 · 건축 조례 ${c.sunlight_ordinances}건`
         + (t && o ? ` · 법령 ${fmt(t.laws)}종(조문 ${fmt(t.articles)}개, 별표 ${fmt(t.byul)}개) · 조례 본문 ${fmt(o.ordinances)}건` : "")
-    $("m-version").textContent = `${m.version} (파일 ${fmt(m.manifest.length + 1)}개)`
+    // 파일 수: 목록(manifest.json)의 줄 수 + 묶음 머리(meta.json)와 목록 파일 자신
+    $("m-version").textContent = `${m.version} (파일 ${fmt(m.manifest.files + 2)}개)`
 }
 
 /** 조문 키 → 본문 화면으로 가는 링크. 조례는 조문 번호가, 법령은 조 번호 6자리가 자리 이름이다 */

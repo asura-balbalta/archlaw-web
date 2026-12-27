@@ -9,24 +9,20 @@
   "data": {
     "base": "../data/v0/",
     "meta": "meta.json",
-    "about": "묶음 머리 meta.json 에 출처·기준일·라이선스, 주소 규칙(sets.<묶음>.paths), 파일 목록(manifest: 크기와 sha256)이 있다. 든 묶음은 scale(규모검토에 필요한 값), law(법령·행정규칙의 조문·별표·부칙), ordin(건축·주차장·도시계획 조례의 글), zoning(도시계획 조례의 용도지역 건축제한)이다."
+    "about": "묶음 머리 meta.json 에 출처·기준일·라이선스, 주소 규칙(sets.<묶음>.paths), 파일 목록의 주소(manifest → manifest.json: 파일마다 크기와 sha256)가 있다. 든 묶음은 scale(규모검토에 필요한 값), law(법령·행정규칙의 조문·별표·부칙), ordin(건축·주차장·도시계획 조례의 글), zoning(도시계획 조례의 용도지역 건축제한)이다."
   },
   "tools": [
     {
       "name": "get_scale_limits",
       "status": "available",
-      "scope": "용도지역 하나. 둘 이상의 용도지역에 걸친 대지의 셈은 아직 없다(규칙 값은 data/v0/scale/rules.json 의 span)",
-      "description": "규모검토: 한 대지에 지을 수 있는 법정 상한. 건폐율·용적률(도시계획 조례)과 일조 높이 제한(건축 조례)을 값과 근거 조문으로 준다. '강남구 제2종일반주거지역 500㎡ 의 최대 연면적', '정북 방향으로 얼마나 띄워야 하나' 같은 질문에 쓴다.",
+      "scope": "용도지역 하나(sigungu + zone), 또는 필지 하나(parcel — 둘 이상의 용도지역에 걸친 대지와 원자료 충돌까지). 필지 → 용도지역 계산(도형 겹치기)은 하지 않는다: 그 결과(zones[])를 받아서 셈한다. 규칙 값은 data/v0/scale/rules.json 의 span",
+      "description": "규모검토: 한 대지에 지을 수 있는 법정 상한. 건폐율·용적률(도시계획 조례)과 일조 높이 제한(건축 조례)을 값과 근거 조문으로 준다. '강남구 제2종일반주거지역 500㎡ 의 최대 연면적', '정북 방향으로 얼마나 띄워야 하나' 같은 질문에 쓴다. 필지가 둘 이상의 용도지역에 걸치면 필지 방식(parcel)으로 부른다: 가장 작은 부분이 330㎡ 이하면 면적 가중평균, 넘거나 녹지지역에 걸치면 부분마다 따로 적용한 값을 준다(국토계획법 제84조).",
       "inputSchema": {
         "type": "object",
-        "required": [
-          "sigungu",
-          "zone"
-        ],
         "properties": {
           "sigungu": {
             "type": "string",
-            "description": "시군구 코드 5자리(예: 11680 = 서울 강남구). PNU 19자리나 법정동 코드 10자리를 줘도 앞 5자리를 쓴다"
+            "description": "시군구 코드 5자리(예: 11680 = 서울 강남구). PNU 19자리나 법정동 코드 10자리를 줘도 앞 5자리를 쓴다. 필지 방식에서는 주지 않아도 된다(가장 넓은 용도지역 조각의 근거에 적힌 시군구 코드 → PNU 앞 5자리 순으로 찾는다)"
           },
           "zone": {
             "type": "string",
@@ -38,14 +34,123 @@
           },
           "siteArea": {
             "type": "number",
-            "description": "대지면적(㎡, 대장 면적). 주면 최대 건축면적과 최대 연면적(용적률 산정용)을 함께 낸다"
+            "description": "대지면적(㎡, 대장 면적). 주면 최대 건축면적과 최대 연면적(용적률 산정용)을 함께 낸다. 필지 방식에서는 가장 작은 부분의 면적을 기준 면적과 견주는 데도 쓴다(없으면 parcel.parcel_area_m2 로 셈하고 그 사실을 적는다)"
+          },
+          "parcel": {
+            "type": "object",
+            "description": "필지 방식: 필지 → 용도지역 계산의 결과. 주면 zone 은 쓰지 않는다",
+            "properties": {
+              "zones": {
+                "type": "array",
+                "description": "필지를 덮는 용도지역 조각",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "share"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "용도지역 코드(예: UQA122)"
+                    },
+                    "share": {
+                      "type": "number",
+                      "description": "필지에서 차지하는 비율(0–1). 0.01 미만인 조각은 경계 어긋남으로 보고 판정에서 뺀다(minor_parts)"
+                    },
+                    "area_m2": {
+                      "type": "number",
+                      "description": "그 조각의 도형 면적(㎡)"
+                    },
+                    "overlay": {
+                      "type": "boolean",
+                      "description": "상위 윤곽인가"
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "용도지역 이름(코드표에 없는 코드일 때만 쓰인다)"
+                    },
+                    "sources": {
+                      "type": "array",
+                      "description": "그 조각의 근거: [{ sgg: 시군구 코드, area_m2 }]",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              },
+              "conflict": {
+                "type": "boolean",
+                "description": "서로 다른 세분 용도지역이 같은 자리를 함께 덮는 원자료 충돌인가. 참이면 값을 하나로 정하지 않는다"
+              },
+              "conflicts": {
+                "type": "array",
+                "description": "충돌 쌍: [{ codes: [코드, 코드], share: 겹친 비율, area_m2? }]",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "covered_share": {
+                "type": "number",
+                "description": "용도지역 조각이 덮은 비율(0–1). 덮지 않은 부분이 0.01 이상이면 용도지역 미지정(UNZONED) 부분으로 셈한다"
+              },
+              "uncovered_m2": {
+                "type": "number",
+                "description": "덮지 않은 넓이(㎡)"
+              },
+              "parcel_area_m2": {
+                "type": "number",
+                "description": "필지의 도형 면적(㎡. 대장 면적이 아니다)"
+              },
+              "pnu": {
+                "type": "string",
+                "description": "필지고유번호 19자리"
+              },
+              "pnu_sgg": {
+                "type": "string",
+                "description": "PNU 앞 5자리"
+              },
+              "error": {
+                "type": "string",
+                "description": "필지 → 용도지역 단계의 오류. 있으면 status 가 error"
+              }
+            }
+          },
+          "stripCommercial": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "필지 방식: 걸친 상업지역이 도로변에 띠 모양으로 지정된 것인가(참이면 기준 면적이 660㎡ — 영 제94조 단서). 모르면 주지 않는다(330㎡ 로 판정하고, 가장 작은 부분이 두 값 사이면 status 가 partial)"
           }
-        }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "sigungu",
+              "zone"
+            ]
+          },
+          {
+            "required": [
+              "parcel"
+            ]
+          }
+        ]
       },
       "output": "{ status: ok | partial | no_value, via, region{sigungu, org, ordinance}, zone{code, name, kind, apply}, limits{건폐율, 용적률: {value, unit, ordinance_key, line, conditions, statute, basis, checks}}, candidates?, statute_only?, notes, sunlight{status, applies, bands, envelope, checks, conditions}, area? }",
       "call": {
         "function": "getScaleLimits({ sigungu, zone, northZone, siteArea })",
         "example": "await window.archlaw.getScaleLimits({ sigungu: \"11680\", zone: \"UQA122\", siteArea: 500 })"
+      },
+      "parcel": {
+        "about": "필지 방식. 입력은 inputSchema 의 parcel · siteArea · stripCommercial · northZone · sigungu. 답의 꼴이 용도지역 하나일 때와 다르다",
+        "output": "{ status: ok | partial | conflict | no_value | error, input{sigungu, site_area, area_basis, strip_commercial, min_share}, region{sigungu, sigungu_from: input | zone_source | pnu, org, ordinance} | null, parts[{code, name, share, area, area_m2, overlay, zone, limits, status, notes, candidates?, statute_only?}], minor_parts[{code, name, share, area_m2, overlay}], span{mode: single | weighted | each | conflict | undetermined, threshold, threshold_src, smallest, dominant, keys, reason}, limits{건폐율, 용적률 — single 이면 그 용도지역의 값, weighted 면 {value, unit, how: weighted, formula, terms[{code, name, area, value, ordinance_key, checks}], conditions, basis}, 그 밖은 비어 있다}, per_part[{code, name, area, 건폐율, 용적률, building_area_max, floor_area_max}] (each 일 때), area{site_area, building_area_max, floor_area_max, note} | null, conflicts[{codes, names, share, area_m2}], alternatives[{assume_valid, reduced, span{mode, reason}, values, per_part, area, status}] (conflict 일 때), sunlight{…} | null (대지의 과반이 속한 용도지역의 규정. 과반이 없거나 녹지지역에 걸치면 null), notes }",
+        "call": {
+          "function": "getParcelLimits({ parcel, siteArea, stripCommercial, northZone, sigungu })",
+          "example": "await window.archlaw.getParcelLimits({ parcel: { pnu: \"1168010600109450010\", zones: [{ code: \"UQA122\", share: 0.6 }, { code: \"UQA123\", share: 0.4 }] }, siteArea: 500 })  // span.mode → weighted, limits.건폐율.value → 56, limits.용적률.value → 220"
+        }
       },
       "static": {
         "about": "함수 없이 주소만으로 받는 법. 시군구 코드에서 출발하면 파일 둘(주거지역의 일조까지 보면 셋)이다",
@@ -53,7 +158,8 @@
           "1. data/v0/scale/sigungu.json 을 받는다. codes 표에 시군구 코드가 있으면 그 줄을 쓴다. 없으면 lookup 의 순서(일반구 → 시, 광역 지자체의 구·군)로 찾는다. 줄에 도시계획 조례의 ID(ratio)와 건축 조례의 ID(sunlight)가 있다",
           "2. data/v0/scale/ratio/<ratio 의 ID>.json 을 받는다. zones[<용도지역 코드>] 의 limits.건폐율·limits.용적률 에 값(value), 조례 조문 키(ordinance_key), 근거의 한 줄(line), 시행령의 범위(statute)가 있다. status 가 ok 가 아니면 notes·conditions·candidates 를 읽는다",
           "3. 일조 높이 제한은 data/v0/scale/sunlight/<sunlight 의 ID>.json 의 bands·envelope 에 있고, 적용 여부는 data/v0/scale/rules.json 의 sunlight 규칙으로 정한다(대지와 정북 인접 대지가 전용·일반주거지역일 때)",
-          "4. 면적 상한은 대지면적 × 건폐율(용적률) ÷ 100 이다(rules.json 의 limits.area)"
+          "4. 면적 상한은 대지면적 × 건폐율(용적률) ÷ 100 이다(rules.json 의 limits.area)",
+          "5. 걸친 대지: 조각마다 2 의 값을 찾고 data/v0/scale/rules.json 의 span 을 따른다. 비율이 min_share(0.01) 미만인 조각은 뺀다. 부분의 면적 = 비율 ÷ (남은 부분들의 비율 합) × 대지면적(소수 2자리). span.decide 를 위에서부터: 부분이 하나면 그 값 → 값이 없는 부분이 있거나 대지면적을 모르면 정하지 않는다 → 녹지지역에 걸치면 부분마다(가장 작은 부분이 녹지지역이고 기준 면적 이하면 가중평균) → 가장 작은 부분 ≤ 기준 면적(threshold_m2 330, 띠 모양 상업지역이면 660)이면 건폐율·용적률 = Σ(면적 × 값) ÷ Σ면적(소수 2자리) → 그 밖은 부분마다. 원자료 충돌이면 값을 하나로 정하지 않는다"
         ],
         "url_templates": {
           "sigungu": "data/v0/scale/sigungu.json",

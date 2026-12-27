@@ -29,7 +29,7 @@
     <h2 id="h-ways">세 가지 길</h2>
     <p>브라우저를 쓰지 않는 에이전트는 첫째 길, 브라우저에서 스크립트를 돌릴 수 있으면 둘째 길, 코드를 실행할 수 있으면 셋째 길이 편합니다.</p>
     <div class="grid">
-        <div class="card"><h3>1. 주소로 파일 받기</h3><p><code>tools.json</code> 의 도구마다 <code>static.steps</code> 에 받는 순서가 있습니다. 묶음 머리는 <a href="../data/v0/meta.json"><code>data/v0/meta.json</code></a> 입니다(주소 규칙, 파일 목록과 sha256).</p></div>
+        <div class="card"><h3>1. 주소로 파일 받기</h3><p><code>tools.json</code> 의 도구마다 <code>static.steps</code> 에 받는 순서가 있습니다. 묶음 머리는 <a href="../data/v0/meta.json"><code>data/v0/meta.json</code></a> 입니다(주소 규칙, 파일 목록 <a href="../data/v0/manifest.json"><code>manifest.json</code></a> 의 주소와 sha256).</p></div>
         <div class="card"><h3>2. 이 페이지에서 함수 부르기</h3><p>이 페이지를 열면 <code>window.archlaw</code> 가 준비됩니다. 준비가 끝나면 <code>window.archlawReady</code> 가 끝난 Promise 가 됩니다. 결과는 JSON 으로 옮길 수 있는 객체입니다.</p></div>
         <div class="card"><h3>3. 모듈로 불러 쓰기</h3><p><a href="../assets/archlaw.js"><code>assets/archlaw.js</code></a> 는 브라우저와 Node 에서 같이 도는 모듈입니다. 의존성과 빌드가 없습니다.</p></div>
     </div>
@@ -41,7 +41,11 @@ const r = await window.archlaw.getScaleLimits({ sigungu: "11680", zone: "UQA122"
 // 3. 모듈로
 import { createClient } from "../assets/archlaw.js"
 const law = createClient()
-const r2 = await law.getScaleLimits({ sigungu: "11680", zone: "제2종일반주거지역" })</code></pre>
+const r2 = await law.getScaleLimits({ sigungu: "11680", zone: "제2종일반주거지역" })
+
+// 둘 이상의 용도지역에 걸친 대지: 필지를 덮는 용도지역 조각과 비율을 넘긴다
+const r3 = await law.getParcelLimits({ parcel: { pnu: "1168010600109450010", zones: [{ code: "UQA122", share: 0.6 }, { code: "UQA123", share: 0.4 }] }, siteArea: 500 })
+// r3.span.mode → "weighted", r3.limits["건폐율"].value → 56, r3.limits["용적률"].value → 220</code></pre>
 </section>
 
 <section aria-labelledby="h-tools">
@@ -59,7 +63,7 @@ const r2 = await law.getScaleLimits({ sigungu: "11680", zone: "제2종일반주�
     <h2 id="h-try">불러 보기</h2>
     <p>받는 값을 JSON 으로 적고 실행하면 결과가 그대로 나옵니다.</p>
     <div class="card">
-        <div class="field"><fluent-field label-position="above"><label slot="label">getScaleLimits 에 넘길 값 (JSON)</label>
+        <div class="field"><fluent-field label-position="above"><label slot="label">getScaleLimits 에 넘길 값 (JSON. parcel 이 있으면 getParcelLimits 를 부릅니다)</label>
             <fluent-textarea slot="input" id="args" resize="vertical" spellcheck="false">{ "sigungu": "11680", "zone": "UQA122", "northZone": "UQA122", "siteArea": 500 }</fluent-textarea></fluent-field></div>
         <p style="margin:10px 0 0"><fluent-button appearance="primary" id="run">실행</fluent-button> <span id="run-msg" style="color:var(--ink-3)"></span></p>
         <pre><code id="out">결과가 여기에 나옵니다.</code></pre>
@@ -74,7 +78,8 @@ const r2 = await law.getScaleLimits({ sigungu: "11680", zone: "제2종일반주�
             <dt><code>status</code></dt><dd><code>ok</code> 값을 냈고 추정이나 조건이 없다 · <code>partial</code> 값은 냈으나 추정이나 조건 단서가 끼었다 · <code>no_value</code> 값을 내지 못했다(<code>notes</code>, <code>candidates</code>, <code>statute_only</code> 를 본다)</dd>
             <dt><code>limits</code></dt><dd>건폐율·용적률마다 <code>value</code>, 조례 조문 키 <code>ordinance_key</code>, 근거의 한 줄 <code>line</code>, 시행령의 범위 <code>statute</code>, 조건 <code>conditions</code></dd>
             <dt><code>sunlight</code></dt><dd>일조 높이 제한. <code>envelope</code> 는 정북 경계선에서의 거리 구간마다의 최고 높이. 정북 쪽 대지의 용도지역을 주지 않으면 조건으로 남는다</dd>
-            <dt>반영하지 않은 것</dt><dd>지구단위계획, 용도지구·용도구역, 특례·완화 조문, 다른 법령의 제한. 둘 이상의 용도지역에 걸친 대지의 셈은 아직 없다</dd>
+            <dt>걸친 대지</dt><dd>둘 이상의 용도지역에 걸친 대지는 <code>getParcelLimits</code> 로 부른다. <code>span.mode</code> 가 적용 방식이다: <code>weighted</code> 면 <code>limits</code> 가 면적 가중평균, <code>each</code> 면 <code>per_part</code> 에 부분마다의 값, <code>conflict</code>(원자료 충돌)·<code>undetermined</code> 면 값을 하나로 정하지 않았다. 까닭은 <code>span.reason</code> 과 <code>notes</code> 에 있다. 필지 → 용도지역 계산(도형 겹치기)은 하지 않는다</dd>
+            <dt>반영하지 않은 것</dt><dd>지구단위계획, 용도지구·용도구역, 특례·완화 조문, 다른 법령의 제한</dd>
             <dt>효력</dt><dd>법적 효력이 없는 참고 자료다. 답할 때 근거 조문을 함께 적고 원문 확인을 권한다</dd>
         </dl>
     </div>
@@ -113,13 +118,13 @@ async function showTools() {
     $("tools").querySelector("tbody").replaceWith(tb)
 }
 
-/** 적어 둔 값으로 getScaleLimits 를 부른다 */
+/** 적어 둔 값으로 getScaleLimits 를 부른다. 필지 방식(parcel 이 있다)이면 getParcelLimits 를 */
 async function run() {
     const msg = $("run-msg"), out = $("out")
     try {
         const args = JSON.parse($("args").value)
         const t0 = performance.now()
-        const r = await law.getScaleLimits(args)
+        const r = await (args.parcel ? law.getParcelLimits(args) : law.getScaleLimits(args))
         msg.textContent = `${Math.round(performance.now() - t0)} ms · status ${r.status}`
         out.textContent = JSON.stringify(r, null, 2)
     } catch (e) {

@@ -4,7 +4,7 @@
  * 실행: node tools/check.mjs        (끝값 0 = 통과, 1 = 실패)
  *
  * 흐름(함수 목록)
- *   checkManifest()   data/v0/meta.json 의 manifest 와 실제 파일의 크기·sha256 을 견준다
+ *   checkManifest()   data/v0/manifest.json 의 목록과 실제 파일의 크기·sha256 을 견준다(목록 파일 자신은 meta.json 의 manifest 와)
  *   checkPublic()     커밋될 글 파일에 개인 경로·키로 보이는 글이 없는지 훑는다
  *   checkCases()      조회 모듈로 사례 몇 건을 물어 기대한 값과 견준다
  *   checkTools()      wmcp/tools.json 의 available 도구가 모듈에 있는지 본다
@@ -19,11 +19,22 @@ const DATA = new URL("data/v0/", ROOT)
 const fails = []
 const fail = msg => fails.push(msg)
 
-/** manifest 의 파일마다 크기와 sha256 이 같은지. 목록에 없는 파일이 폴더에 있는지도 본다 */
+/**
+ * 목록의 파일마다 크기와 sha256 이 같은지. 목록에 없는 파일이 폴더에 있는지도 본다.
+ * 목록은 manifest.json 의 files[{path, bytes, sha256}] 이고, meta.json 의 manifest{path, files, bytes, sha256} 가
+ * 그 파일의 주소·줄 수·크기 합·sha256 을 적는다. meta.json 과 manifest.json 은 목록에 없다(묶음의 파일 수 = 목록 + 2)
+ */
 async function checkManifest() {
     const index = JSON.parse(await readFile(new URL("meta.json", DATA), "utf8"))
-    const listed = new Set(["meta.json"])
-    for (const m of index.manifest) {
+    const head = index.manifest
+    const raw = await readFile(new URL(head.path, DATA)).catch(() => null)
+    if (!raw) { fail(`manifest 파일이 없음: ${head.path}`); return { files: 0, meta: index, built_from: index.built_from } }
+    if (createHash("sha256").update(raw).digest("hex") !== head.sha256) fail(`sha256 이 다름: ${head.path}(meta.json 의 manifest 와)`)
+    const list = JSON.parse(raw.toString("utf8")).files
+    if (list.length !== head.files) fail(`manifest 의 줄 수가 meta.json 과 다름: ${list.length} · ${head.files}`)
+    if (list.reduce((a, m) => a + m.bytes, 0) !== head.bytes) fail("manifest 의 크기 합이 meta.json 과 다름")
+    const listed = new Set(["meta.json", head.path])
+    for (const m of list) {
         listed.add(m.path)
         const buf = await readFile(new URL(m.path, DATA)).catch(() => null)
         if (!buf) { fail(`manifest 에 있는데 파일이 없음: ${m.path}`); continue }
@@ -32,7 +43,7 @@ async function checkManifest() {
     }
     const onDisk = await listFiles(DATA, "")
     for (const f of onDisk) if (!listed.has(f)) fail(`manifest 에 없는 파일: ${f}`)
-    return { files: index.manifest.length + 1, meta: index, built_from: index.built_from }
+    return { files: list.length + 2, meta: index, built_from: index.built_from }
 }
 
 /** 폴더 아래의 모든 파일을 묶음 기준 경로로 */
@@ -85,6 +96,23 @@ async function checkCases() {
         const r = await law.getScaleLimits(c.ask)
         if (!c.want(r)) fail(`사례가 기대와 다름: ${JSON.stringify(c.ask)}`)
     }
+    // 걸친 대지(필지 방식): 가중평균(60:40 → 56%·220%), 부분마다(가장 작은 부분 > 330㎡), 원자료 충돌(값을 하나로 정하지 않고 대안을 낸다)
+    const zs = (...parts) => parts.map(([code, share]) => ({ code, share, sources: [{ sgg: "11680", area_m2: share * 900 }] }))
+    const parcels = [
+        { ask: { parcel: { zones: zs(["UQA122", 0.6], ["UQA123", 0.4]) }, siteArea: 500, northZone: "UQA122" },
+          want: r => r.status === "ok" && r.span.mode === "weighted" && r.span.smallest.area === 200 && r.limits["건폐율"].value === 56 && r.limits["용적률"].value === 220
+              && r.area.building_area_max === 280 && r.area.floor_area_max === 1100 && r.region.sigungu_from === "zone_source" && r.sunlight.status === "ok" },
+        { ask: { parcel: { zones: zs(["UQA122", 0.6], ["UQA123", 0.4]) }, siteArea: 1000 },
+          want: r => r.span.mode === "each" && r.per_part.length === 2 && r.per_part[1].area === 400 && r.area.building_area_max === 560 && r.area.floor_area_max === 2200 && !("건폐율" in r.limits) },
+        { ask: { parcel: { zones: zs(["UQA122", 0.7], ["UQA123", 0.5]), conflict: true, conflicts: [{ codes: ["UQA122", "UQA123"], share: 0.2 }] }, siteArea: 500 },
+          want: r => r.status === "conflict" && r.span.mode === "conflict" && r.alternatives.length === 2 && r.alternatives[0].assume_valid[0] === "UQA122" && r.sunlight === null },
+        { ask: { parcel: { pnu: "1168010600109450010", zones: [{ code: "UQA122", share: 1 }] }, siteArea: 500 },
+          want: r => r.span.mode === "single" && r.region.sigungu_from === "pnu" && r.limits["용적률"].value === 200 && r.area.floor_area_max === 1000 },
+    ]
+    for (const c of parcels) {
+        const r = await law.getParcelLimits(c.ask)
+        if (!c.want(r)) fail(`걸친 대지의 사례가 기대와 다름: ${JSON.stringify(c.ask)}`)
+    }
     // 법령·조례의 본문(묶음 law · ordin)
     const text = [
         ["법령을 약칭으로 찾기", async () => (await law.findLaw("국토계획법"))?.name === "국토의 계획 및 이용에 관한 법률"],
@@ -104,7 +132,7 @@ async function checkCases() {
         try { ok = await test() } catch (e) { fail(`본문 사례에서 오류: ${name} — ${e.message}`); continue }
         if (!ok) fail(`본문 사례가 기대와 다름: ${name}`)
     }
-    return cases.length + text.length
+    return cases.length + parcels.length + text.length
 }
 
 /** tools.json 에서 쓸 수 있다고 적은 도구의 함수가 모듈에 있는지 */
@@ -112,8 +140,11 @@ async function checkTools() {
     const law = createClient()
     const t = await law.listTools()
     for (const tool of t.tools.filter(x => x.status === "available")) {
-        const fn = tool.call.function.split("(")[0]
-        if (typeof law[fn] !== "function") fail(`tools.json 의 ${tool.name} 이 가리키는 함수가 없음: ${fn}`)
+        // 도구에 방식이 하나 더 있으면(get_scale_limits 의 필지 방식) 그쪽 함수도 본다
+        for (const call of [tool.call, tool.parcel?.call].filter(Boolean)) {
+            const fn = call.function.split("(")[0]
+            if (typeof law[fn] !== "function") fail(`tools.json 의 ${tool.name} 이 가리키는 함수가 없음: ${fn}`)
+        }
     }
     return { available: t.tools.filter(x => x.status === "available").length, planned: t.tools.filter(x => x.status === "planned").length }
 }

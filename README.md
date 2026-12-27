@@ -12,7 +12,7 @@
 
 - 시군구 × 용도지역의 **건폐율·용적률 상한**과 근거(조례 조문과 그 줄, 시행령의 범위)
 - 건축 조례의 **일조 높이 제한**(정북 경계선에서의 거리 구간마다의 최고 높이)
-- 시군구 코드 → 조례, 용도지역 코드표, 둘 이상의 용도지역에 걸친 대지의 규칙 값
+- 시군구 코드 → 조례, 용도지역 코드표, 둘 이상의 용도지역에 걸친 대지의 규칙 값(셈은 조회 모듈의 `getParcelLimits` 가 합니다)
 - 건축 관련 **법령과 행정규칙의 본문**: 조문(조문마다 위임과 참조가 붙어 있음), 별표(서식 제외), 부칙
 - 지방자치단체의 **건축·주차장·도시계획 조례의 글**(조문과 별표)과, 도시계획 조례의 용도지역 건축제한
 
@@ -32,9 +32,16 @@ import { createClient } from "./assets/archlaw.js"
 const law = createClient()
 const r = await law.getScaleLimits({ sigungu: "11680", zone: "UQA122", siteArea: 500 })
 // r.limits["건폐율"].value → 60, r.limits["용적률"].value → 200, r.area.floor_area_max → 1000
+
+// 둘 이상의 용도지역에 걸친 대지: 필지를 덮는 용도지역 조각과 비율을 넘깁니다(필지 → 용도지역 계산은 하지 않습니다)
+const p = await law.getParcelLimits({
+    parcel: { pnu: "1168010600109450010", zones: [{ code: "UQA122", share: 0.6 }, { code: "UQA123", share: 0.4 }] },
+    siteArea: 500,
+})
+// p.span.mode → "weighted"(가장 작은 부분 200㎡ ≤ 330㎡), p.limits["건폐율"].value → 56, p.limits["용적률"].value → 220
 ```
 
-결과의 `status` 가 `ok` 가 아니면 `notes`·`conditions`·`candidates` 를 함께 읽습니다. 지구단위계획, 용도지구·용도구역, 특례·완화 조문, 다른 법령의 제한은 값에 반영하지 않았습니다.
+결과의 `status` 가 `ok` 가 아니면 `notes`·`conditions`·`candidates` 를 함께 읽습니다. 걸친 대지는 `span.mode` 가 적용 방식입니다: `weighted`(면적 가중평균 — `limits`), `each`(부분마다 — `per_part`), `conflict`·`undetermined`(값을 하나로 정하지 않음 — `span.reason`). 지구단위계획, 용도지구·용도구역, 특례·완화 조문, 다른 법령의 제한은 값에 반영하지 않았습니다.
 
 ## 폴더
 
@@ -52,7 +59,7 @@ const r = await law.getScaleLimits({ sigungu: "11680", zone: "UQA122", siteArea:
 node tools/check.mjs
 ```
 
-데이터 파일이 목록(sha256)과 같은지, 조회 모듈이 정해 둔 사례에 같은 답을 내는지 봅니다.
+데이터 파일이 목록(`data/v0/manifest.json` 의 sha256)과 같은지, 조회 모듈이 정해 둔 사례에 같은 답을 내는지 봅니다.
 
 ## 출처와 라이선스
 
