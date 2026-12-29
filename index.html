@@ -88,7 +88,7 @@ const date = s => (s && s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.
 
 /** 고르는 칸을 채운다: 지자체는 시·도 순서와 이름순으로, 용도지역은 세분 21종을 앞에 */
 let SIGUNGU = {}
-/** 시군구 코드 → 목록에서 그 코드를 대표하는 코드(이름과 조례가 같은 코드는 한 줄로 묶는다) */
+/** 시군구 코드 → 목록에서 그 코드를 고르는 줄의 코드(지금 코드는 자기 자신, 폐지된 코드는 그 자리를 이은 코드가 하나일 때 그것) */
 let SIGUNGU_ROW = {}
 async function fillForm() {
     await Promise.all(["fluent-dropdown", "fluent-option", "fluent-listbox", "fluent-text-input"].map(n => customElements.whenDefined(n)))
@@ -96,27 +96,31 @@ async function fillForm() {
     const [sg, zones] = await Promise.all([law.load(paths.sigungu), law.load(paths.zones)])
     SIGUNGU = sg.codes
     const option = (value, text) => { const o = el("fluent-option", {}, text); o.value = value; return o }
-    // 이름(org)과 가리키는 조례가 같은 코드는 한 줄로 묶는다. 자치구인데 구 이름이 빠진 코드, 행정구역 개편으로
-    // 옛 코드와 새 코드가 함께 있는 곳이 있다. 어느 코드로 찾아도 결과가 같으므로 사람에게는 한 줄이면 된다
-    const groups = new Map()
-    for (const [code, row] of Object.entries(sg.codes)) {
-        const key = [row.org, row.ratio, row.sunlight].join("|")
-        if (!groups.has(key)) groups.set(key, { org: row.org, codes: [] })
-        groups.get(key).codes.push(code)
+    // 지금 있는 코드(abolished 가 아닌 것)를 공식 이름(name)으로 한 줄씩 보인다. 폐지된 코드(행정구역 개편으로 바뀐
+    // 옛 코드)는 줄을 만들지 않고, 그 자리를 이은 지금 코드의 줄에 붙여 옛 코드로 쳐도 찾아지게 한다.
+    // 이은 코드: ① 조례를 가진 지자체 이름(org)과 가리키는 조례가 같은 지금 코드(나뉜 곳은 여럿),
+    //            ② 없으면 가리키는 조례가 같고 공식 이름의 마지막 낱말(○○구 · ○○군)이 같은 지금 코드가 하나뿐일 때 그것.
+    // 이은 코드가 없는 폐지 코드는 목록에 없다(조회 모듈로는 조회된다)
+    const live = Object.keys(sg.codes).filter(c => !sg.codes[c].abolished).sort()
+    const same = (a, b, keys) => keys.every(k => JSON.stringify(sg.codes[a][k]) === JSON.stringify(sg.codes[b][k]))
+    const tail = c => (sg.codes[c].name ?? "").split(" ").at(-1)
+    const old = Object.fromEntries(live.map(c => [c, []]))
+    for (const c of Object.keys(sg.codes).filter(c => sg.codes[c].abolished).sort()) {
+        let next = live.filter(x => same(c, x, ["org", "ratio", "sunlight"]))
+        if (next.length === 0) {
+            const named = live.filter(x => same(c, x, ["ratio", "sunlight"]) && tail(x) === tail(c))
+            if (named.length === 1) next = named
+        }
+        for (const x of next) old[x].push(c)
+        if (next.length === 1) SIGUNGU_ROW[c] = next[0]   // 주소로 받은 옛 코드: 이은 코드가 하나일 때만 그 줄을 고른다
     }
-    const rows = [...groups.values()].map(g => {
-        g.codes.sort()
-        // 대표 코드: 시·도 본청 코드(끝 세 자리 000)가 있으면 그것, 없으면 지금 쓰는 코드(current — 시·도 코드가
-        // 바뀐 곳은 새 코드) 가운데 가장 작은 것, 그것도 없으면 가장 작은 코드. 묶인 코드는 어느 것도 감추지 않는다
-        const main = g.codes.find(x => x.endsWith("000")) ?? g.codes.find(x => sg.codes[x].current) ?? g.codes[0]
-        const rest = g.codes.filter(x => x !== main)
-        for (const x of g.codes) SIGUNGU_ROW[x] = main
-        const codes = rest.length === 0 ? main : rest.length === 1 ? `${main} · ${rest[0]}` : `${main} 외 ${rest.length}`
-        return { main, org: g.org, label: `${g.org} (${codes})`, all: g.codes.join(" ") }
-    }).sort((x, y) => x.main.slice(0, 2).localeCompare(y.main.slice(0, 2)) || x.org.localeCompare(y.org, "ko") || x.main.localeCompare(y.main))
+    const rows = live.map(c => {
+        SIGUNGU_ROW[c] = c
+        return { code: c, name: sg.codes[c].name ?? sg.codes[c].org, all: [c, ...old[c]].join(" ") }
+    }).sort((x, y) => x.code.slice(0, 2).localeCompare(y.code.slice(0, 2)) || x.name.localeCompare(y.name, "ko") || x.code.localeCompare(y.code))
     $("sigungu").querySelector("fluent-listbox").replaceChildren(...rows.map(r => {
-        const o = option(r.main, r.label)
-        o.dataset.codes = r.all   // 묶인 코드로도 찾을 수 있게
+        const o = option(r.code, `${r.name} (${r.code})`)
+        o.dataset.codes = r.all   // 옛 코드로도 찾을 수 있게
         return o
     }))
     const zs = Object.values(zones.codes)
@@ -231,7 +235,9 @@ async function show() {
     const siteArea = areaText === "" || !Number.isFinite(Number(areaText)) ? null : Number(areaText)
     const north = $("north").value && $("north").value !== "-" ? $("north").value : null
     const r = await law.getScaleLimits({ sigungu, zone, northZone: north, siteArea })
-    const kids = [el("div", { class: "head" }, el("b", {}, `${r.region?.org ?? "조례를 찾지 못함"} · ${r.zone.name ?? r.zone.code}`), badge(r.status))]
+    // 머리글은 고른 곳의 공식 이름이다. 어느 지자체의 조례를 본 것인지는 아랫줄의 조례 이름이 말한다
+    const kids = [el("div", { class: "head" }, el("b", {}, `${SIGUNGU[sigungu].name ?? r.region?.org ?? sigungu} · ${r.zone.name ?? r.zone.code}`), badge(r.status))]
+    if (!r.region) kids.push(el("div", {}, "조례를 찾지 못했습니다"))
     if (r.region) kids.push(el("div", {}, `${r.region.ordinance.name} (시행 ${date(r.region.ordinance.ef_dt)})` + (r.via !== "listed" ? " · 상위 지자체의 조례로 찾았습니다" : "")))
     const L = r.limits
     if (L["건폐율"] || L["용적률"]) {
