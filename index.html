@@ -222,6 +222,8 @@ function sunlight(s) {
         box.append(el("div", { class: "scroll" }, t))
     }
     if (s.conditions?.length) box.append(el("ul", {}, s.conditions.map(c => el("li", {}, c))))
+    // 값을 읽은 방식에 대한 풀이: 어느 지자체의 조례에서 읽었는지와 그 근거, 조례에서 거리를 읽지 못해 법의 최소값을 보인 것, 값에 넣지 않은 단서
+    if (s.notes?.length) box.append(el("ul", {}, s.notes.map(n => el("li", {}, n))))
     return box
 }
 
